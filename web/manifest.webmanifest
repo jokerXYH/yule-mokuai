@@ -1,0 +1,12 @@
+{
+  "name": "娱乐模块",
+  "short_name": "娱乐模块",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f9f8ff",
+  "theme_color": "#faf8ff",
+  "icons": [
+    { "src": "app192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "app512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

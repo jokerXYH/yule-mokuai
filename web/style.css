@@ -1,0 +1,445 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #29213f;
+  --purple: #7749ed;
+  --line: 2px solid var(--ink);
+}
+body {
+  margin: 0 auto;
+  padding: 0 24px 36px;
+  max-width: 1120px;
+  background:
+    radial-gradient(#e5dff5 0.95px, transparent 1px) 0 0/18px 18px,
+    #f9f8ff;
+  color: var(--ink);
+  font:
+    16px "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+}
+button {
+  font: inherit;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: white;
+  border: var(--line);
+  border-radius: 12px;
+  padding: 9px 17px;
+  box-shadow: 0 3px var(--ink);
+  touch-action: manipulation;
+  transition: transform 0.1s;
+}
+button:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+svg {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+img,
+canvas,
+.hero {
+  image-rendering: pixelated;
+}
+header,
+.bar,
+nav,
+#score,
+#tools,
+dialog div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 94px;
+  font-size: 28px;
+  letter-spacing: 1px;
+  font-weight: 1000;
+  text-shadow: 1px 2px #d5bfff;
+}
+header span {
+  flex: 1;
+}
+header button {
+  padding: 0;
+  width: 42px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+}
+.hero {
+  background:
+    linear-gradient(90deg, #cdefffda, transparent 59%),
+    url(world.png) center/100% 100%;
+  padding: 3% 5%;
+  border: 3px solid;
+  border-radius: 22px;
+  box-shadow: 0 5px var(--ink);
+  position: relative;
+  overflow: hidden;
+}
+.hero b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--purple);
+  border: var(--line);
+  color: white;
+  padding: 4px 11px;
+  border-radius: 9px;
+  font-size: 14px;
+  border-color: var(--ink);
+}
+.hero b svg {
+  width: 17px;
+  fill: #ffda45;
+  color: #ffe468;
+}
+h1 {
+  font-size: clamp(36px, 4.4vw, 58px);
+  margin: 11px 0 4px;
+  font-weight: 1000;
+  line-height: 1.17;
+  letter-spacing: 1px;
+  text-shadow:
+    2px 3px white,
+    3px 5px #5689bc;
+}
+.hero p {
+  margin: 8px 0 22px;
+  font-weight: 700;
+}
+#challenge,
+dialog button:first-child,
+#tools button:first-child {
+  background: #ffdb4e;
+}
+#challenge {
+  padding: 12px 25px;
+  font-size: 18px;
+  box-shadow:
+    inset 0 -4px #ffaf37,
+    0 4px var(--ink);
+}
+#challenge svg {
+  margin-left: 12px;
+  fill: currentColor;
+  width: 17px;
+}
+nav {
+  margin: 37px 0 21px;
+  gap: 8px;
+}
+nav button,
+.heart {
+  border: none;
+  box-shadow: none;
+  background: none;
+  color: #67617c;
+}
+nav button {
+  padding: 9px 19px;
+  border: 2px solid transparent;
+}
+nav button:last-child {
+  margin-left: auto;
+  padding-inline: 10px;
+}
+nav svg {
+  width: 18px;
+  margin-right: 6px;
+}
+.active {
+  background: var(--purple);
+  border: var(--line);
+  color: white;
+  box-shadow: 0 3px var(--ink);
+}
+#cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+}
+article {
+  background: var(--bg);
+  border: var(--line);
+  border-radius: 18px;
+  position: relative;
+  box-shadow: 0 4px var(--ink);
+  overflow: hidden;
+}
+.play {
+  display: grid;
+  width: 100%;
+  border: none;
+  box-shadow: none;
+  background: none;
+  grid-template-columns: 30% auto;
+  grid-template-rows: auto auto auto;
+  padding: 22px 18px 15px;
+  gap: 5px 12px;
+  text-align: left;
+  align-items: center;
+}
+.play img {
+  width: 100%;
+  grid-row: 1/3;
+  filter: drop-shadow(0 4px #30244622);
+}
+.play strong {
+  font-size: 21px;
+  align-self: end;
+}
+.play small {
+  font-size: 14px;
+  font-weight: 500;
+  align-self: start;
+  color: #554e69;
+}
+.play span {
+  grid-column: 1/3;
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #605975;
+}
+.play span svg {
+  width: 17px;
+  margin-right: 6px;
+}
+.play i {
+  margin-left: auto;
+  background: white;
+  border: var(--line);
+  color: var(--ink);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px;
+}
+.play i svg {
+  fill: currentColor;
+  margin: 0 0 0 2px;
+  width: 15px;
+}
+.heart {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  padding: 9px;
+}
+.liked svg {
+  fill: #ff6788;
+  color: var(--ink);
+}
+@media (hover: hover) {
+  article:hover {
+    transform: translateY(-2px);
+  }
+  .play:hover i {
+    background: #ffda45;
+  }
+}
+dialog,
+#game {
+  border: var(--line);
+  border-radius: 20px;
+  box-shadow: 0 5px var(--ink);
+  background: white;
+  text-align: center;
+  color: inherit;
+  padding: 20px;
+}
+dialog {
+  width: min(360px, 90vw);
+}
+dialog::backdrop {
+  background: #24163d66;
+}
+dialog div,
+#tools {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+dialog p,
+#hint {
+  line-height: 1.7;
+  white-space: pre-line;
+}
+#game {
+  max-width: 500px;
+  margin: auto;
+}
+.bar,
+#score {
+  justify-content: space-between;
+}
+#score {
+  padding: 16px 0;
+  font-weight: bold;
+}
+#board {
+  display: grid;
+  gap: 4px;
+  touch-action: none;
+  user-select: none;
+}
+#board button {
+  padding: 0;
+  aspect-ratio: 1;
+  border-radius: 16%;
+  box-shadow: inset 0 -4px #31264830;
+  font-size: clamp(17px, 5vw, 29px);
+}
+#board canvas {
+  width: 100%;
+  border-radius: 12px;
+}
+#hint {
+  font-size: 14px;
+  margin: 12px 0;
+}
+#tools button {
+  padding: 7px 13px;
+}
+@media (max-width: 960px) {
+  #cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 690px) {
+  body {
+    padding: 0 14px 26px;
+  }
+  header {
+    height: 73px;
+    font-size: 22px;
+    gap: 8px;
+  }
+  header img {
+    width: 40px;
+  }
+  header button {
+    width: 37px;
+    height: 36px;
+  }
+  .hero {
+    padding: 20px 14px;
+    border-radius: 16px;
+    background-size:
+      100% 100%,
+      calc(100% + 220px) 100%;
+    background-position:
+      center,
+      65% 50%;
+    background-image:
+      linear-gradient(90deg, #c6edff 0%, #bce8ffc9 36%, transparent 65%),
+      url(world.png);
+  }
+  .hero b {
+    font-size: 12px;
+    padding: 2px 7px;
+  }
+  h1 {
+    font-size: clamp(24px, 7vw, 36px);
+  }
+  .hero p {
+    font-size: 12px;
+    margin: 8px 0 15px;
+    max-width: 52%;
+  }
+  #challenge {
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  #challenge svg {
+    margin-left: 5px;
+  }
+  nav {
+    gap: 0;
+    margin: 25px 0 16px;
+    justify-content: space-between;
+  }
+  nav button,
+  nav button:last-child {
+    font-size: 13px;
+    padding: 6px 8px;
+    margin: 0;
+  }
+  nav svg {
+    width: 15px;
+    margin-right: 3px;
+  }
+  #cards {
+    gap: 15px 12px;
+  }
+  .play {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px;
+    gap: 2px;
+  }
+  .play img {
+    width: 66px;
+  }
+  .play strong,
+  .play small {
+    align-self: center;
+    font-size: 17px;
+  }
+  .play small {
+    font-size: 12px;
+  }
+  .play span {
+    width: 100%;
+    font-size: 11px;
+    margin-top: 5px;
+  }
+  .play i {
+    width: 26px;
+    height: 26px;
+  }
+  .heart {
+    top: 0;
+    right: 0;
+    padding: 7px;
+  }
+  .heart svg {
+    width: 18px;
+  }
+  #game {
+    padding: 12px;
+  }
+  .bar button {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
+@media (max-width: 370px) {
+  nav button,
+  nav button:last-child {
+    padding: 5px;
+  }
+  .play small {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

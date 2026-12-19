@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#faf8ff" />
+  <title>娱乐模块</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="logo.png" />
+  <link rel="apple-touch-icon" href="app192.png" />
+  <link rel="stylesheet" href="style.css" />
+  <header>
+    <img src="logo.png" width="50" alt="" />娱乐模块<span></span
+    ><button id="sound" aria-label="音效"></button
+    ><button id="settings" aria-label="设置"></button>
+  </header>
+  <main>
+    <section id="home">
+      <div class="hero">
+        <b>今日挑战</b>
+        <h1>史莱姆防线</h1>
+        <p id="mission"></p>
+        <button id="challenge">开始挑战</button>
+      </div>
+      <nav></nav>
+      <div id="cards"></div>
+    </section>
+    <section id="game" hidden>
+      <div class="bar">
+        <button id="back">‹ 大厅</button><strong></strong
+        ><button id="again">重开</button>
+      </div>
+      <div id="score"></div>
+      <div id="board"></div>
+      <p id="hint"></p>
+      <div id="tools"></div>
+    </section>
+  </main>
+  <dialog>
+    <h2></h2>
+    <p></p>
+    <div></div>
+  </dialog>
+  <script src="games.js"></script>
+  <script src="app.js"></script>
+</html>
