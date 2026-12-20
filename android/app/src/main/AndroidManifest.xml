@@ -47,7 +47,11 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:screenOrientation="portrait" />
 
-        <activity android:name=".GateActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:screenOrientation="fullUser" />
+        <activity
+            android:name=".GateActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <provider
             android:name=".UpdateProvider"

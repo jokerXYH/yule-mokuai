@@ -53,6 +53,26 @@ public final class GamePrefs {
     boolean ringTrained() { return sp.getBoolean("ring_trained", false); }
     void markRingTrained() { sp.edit().putBoolean("ring_trained", true).apply(); }
 
+    public int getGateStage() { return Math.max(1, sp.getInt("gate_stage", 1)); }
+    public void unlockGateStage(int st) {
+        if (st > getGateStage()) sp.edit().putInt("gate_stage", st).apply();
+    }
+    public int getGateCoins() { return Math.max(0, sp.getInt("gate_coins", 0)); }
+    public void addGateCoins(int delta) {
+        if (delta <= 0) return;
+        sp.edit().putInt("gate_coins", getGateCoins() + delta).apply();
+    }
+    public boolean spendGateCoins(int cost) {
+        int cur = getGateCoins();
+        if (cost <= 0 || cur < cost) return false;
+        sp.edit().putInt("gate_coins", cur - cost).apply();
+        return true;
+    }
+    public int getGateUpgrade(String key) { return Math.max(0, sp.getInt("gate_up_" + key, 0)); }
+    public void incGateUpgrade(String key) {
+        sp.edit().putInt("gate_up_" + key, getGateUpgrade(key) + 1).apply();
+    }
+
     public String getPlayerName() {
         String n = sp.getString("player_name", "星图旅人");
         if (n == null || n.trim().isEmpty()) return "星图旅人";
@@ -113,12 +133,21 @@ public final class GamePrefs {
         return Math.max(getDailyBest(false), getDailyBest(true));
     }
 
+    public static final class RecordResult {
+        public final int rank;
+        public final long timestamp;
+        public RecordResult(int rank, long timestamp) {
+            this.rank = rank;
+            this.timestamp = timestamp;
+        }
+    }
+
     /**
      * 记录 1 分钟竞速 / 每日一分钟挑战成绩。
-     * @return 进入本次主榜单（每日榜或历史榜）的名次 1..10；未入榜返回 0。
+     * @return 进入本次主榜单（每日榜或历史榜）的名次 1..10（未入榜为 0）及该条记录时间戳。
      */
-    public int recordTimedScore(boolean isDaily, boolean swapMode, int score, int maxCombo, int moves) {
-        if (score <= 0) return 0;
+    public RecordResult recordTimedScore(boolean isDaily, boolean swapMode, int score, int maxCombo, int moves) {
+        if (score <= 0) return new RecordResult(0, 0L);
         String dateKey = todayDateKey();
         long now = System.currentTimeMillis();
         String timeLabel = new SimpleDateFormat(isDaily ? "HH:mm" : "MM-dd", Locale.ROOT).format(new Date(now));
@@ -135,9 +164,31 @@ public final class GamePrefs {
                 sp.edit().putInt(dailyBestKey, score).apply();
             }
             pruneOldDailyBoards(dateKey);
-            return insertIntoBoard(dailyBoardKey(dateKey, swapMode), entry);
+            return new RecordResult(insertIntoBoard(dailyBoardKey(dateKey, swapMode), entry), now);
         }
-        return allRank;
+        return new RecordResult(allRank, now);
+    }
+
+    /** 修改玩家默认昵称；若传入某条刚上榜的记录时间戳，同步把榜单上该条记录改为新名字 */
+    public void renamePlayerAndEntry(String newName, long entryTimestamp, boolean swapMode) {
+        setPlayerName(newName);
+        String finalName = getPlayerName();
+        if (entryTimestamp <= 0L) return;
+        updateEntryNameInBoard(allTimeBoardKey(swapMode), entryTimestamp, finalName);
+        updateEntryNameInBoard(dailyBoardKey(todayDateKey(), swapMode), entryTimestamp, finalName);
+    }
+
+    private void updateEntryNameInBoard(String key, long ts, String newName) {
+        List<RankEntry> list = readBoard(key);
+        boolean changed = false;
+        for (int i = 0; i < list.size(); i++) {
+            RankEntry e = list.get(i);
+            if (e.timestamp == ts) {
+                list.set(i, new RankEntry(newName, e.score, e.maxCombo, e.moves, e.dateKey, e.timeLabel, e.timestamp, e.seedId));
+                changed = true;
+            }
+        }
+        if (changed) writeBoard(key, list);
     }
 
     public List<RankEntry> getLeaderboard(boolean daily, boolean swapMode) {

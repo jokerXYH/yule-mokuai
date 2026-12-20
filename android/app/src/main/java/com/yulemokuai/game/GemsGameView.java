@@ -174,6 +174,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private final RectF modalPrimary = new RectF();
     private final RectF modalSecondary = new RectF();
     private final RectF modalClose = new RectF();
+    private final RectF modalNameBtn = new RectF();
 
     // 排行榜弹层
     private boolean showLeaderboard = false;
@@ -186,9 +187,14 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private final RectF lbTabAll = new RectF();
     private final RectF lbTabTap = new RectF();
     private final RectF lbTabSwap = new RectF();
-    private final RectF lbEditName = new RectF();
+    private final RectF lbNameBar = new RectF();
     private final RectF lbPlayBtn = new RectF();
     private final RectF lbBackBtn = new RectF();
+
+    // 触摸按压状态：统一在 ACTION_DOWN 记录、ACTION_UP 触发，杜绝弹窗点击穿透闪退
+    private int pressedBtn = -1; // 0=back,1=rank,2=reset,3..6=modes,7=tap,8=swap,9=single
+    private boolean modalTouchActive = false;
+    private boolean lbTouchActive = false;
 
     private boolean overWin = false;
     private String overTitle = "";
@@ -197,6 +203,8 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private String hintMsg = "";
     private int starsEarned = 0;
     private int lastRankAchieved = 0;
+    private long lastRecordTs = 0L;
+    private boolean lastRecordSwap = false;
 
     private long lastNs = 0L;
     private boolean running = false;
@@ -296,15 +304,16 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
 
         // 结算弹层
         float mw = Math.min(w - 38f * dp, 336f * dp);
-        float mh = 256f * dp;
+        float mh = 292f * dp;
         modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
         modalClose.set(modalRect.right - 40f * dp, modalRect.top + 10f * dp, modalRect.right - 10f * dp, modalRect.top + 40f * dp);
+        modalNameBtn.set(modalRect.left + 26f * dp, modalRect.bottom - 108f * dp, modalRect.right - 26f * dp, modalRect.bottom - 72f * dp);
         modalPrimary.set(modalRect.left + 20f * dp, modalRect.bottom - 58f * dp, modalRect.centerX() - 6f * dp, modalRect.bottom - 18f * dp);
         modalSecondary.set(modalRect.centerX() + 6f * dp, modalRect.bottom - 58f * dp, modalRect.right - 20f * dp, modalRect.bottom - 18f * dp);
 
         // 排行榜弹层
         float lw = Math.min(w - 28f * dp, 360f * dp);
-        float lh = Math.min(h - topInset - bottomInset - 36f * dp, 500f * dp);
+        float lh = Math.min(h - topInset - bottomInset - 36f * dp, 520f * dp);
         lbRect.set((w - lw) / 2f, (h - lh) / 2f, (w + lw) / 2f, (h + lh) / 2f);
         lbClose.set(lbRect.right - 40f * dp, lbRect.top + 10f * dp, lbRect.right - 10f * dp, lbRect.top + 40f * dp);
 
@@ -316,7 +325,10 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         float stY = ltY + 40f * dp;
         lbTabTap.set(lbRect.left + 16f * dp, stY, lbRect.left + 16f * dp + 62f * dp, stY + 28f * dp);
         lbTabSwap.set(lbTabTap.right + 6f * dp, stY, lbTabTap.right + 68f * dp, stY + 28f * dp);
-        lbEditName.set(lbRect.right - 16f * dp - 56f * dp, stY, lbRect.right - 16f * dp, stY + 28f * dp);
+
+        // 留名横条（点击整条都能改名，好点醒目）
+        float nameY = stY + 36f * dp;
+        lbNameBar.set(lbRect.left + 16f * dp, nameY, lbRect.right - 16f * dp, nameY + 32f * dp);
 
         float lbBtnW = (lw - 42f * dp) / 2f;
         lbPlayBtn.set(lbRect.left + 16f * dp, lbRect.bottom - 52f * dp, lbRect.left + 16f * dp + lbBtnW, lbRect.bottom - 14f * dp);
@@ -418,6 +430,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private void openLeaderboard(boolean dailyFirst, boolean swapTab) {
         lbDailyTab = dailyFirst;
         lbSwapTab = swapTab;
+        lbTouchActive = false;
         refreshLeaderboard();
         showLeaderboard = true;
         invalidate();
@@ -427,7 +440,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         lbEntries = prefs.getLeaderboard(lbDailyTab, lbSwapTab);
     }
 
-    private void promptEditPlayerName() {
+    private void promptEditPlayerName(boolean syncLastRecord) {
         Context ctx = getContext();
         if (ctx == null) return;
         float dp = dp();
@@ -436,7 +449,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         input.setText(prefs.getPlayerName());
         input.setSelection(input.getText().length());
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
-        input.setHint("输入榜单昵称（最多 10 字）");
+        input.setHint("输入你的榜上名字（最多 10 字）");
 
         FrameLayout wrap = new FrameLayout(ctx);
         int pad = Math.round(20f * dp);
@@ -444,11 +457,16 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         wrap.addView(input);
 
         new AlertDialog.Builder(ctx)
-            .setTitle("修改排行榜昵称")
+            .setTitle(syncLastRecord && lastRecordTs > 0L ? "在排行榜留下你的名字" : "设置排行榜名字")
             .setView(wrap)
             .setNegativeButton("取消", null)
-            .setPositiveButton("保存", (d, w) -> {
-                prefs.setPlayerName(input.getText().toString());
+            .setPositiveButton("保存留名", (d, w) -> {
+                String name = input.getText().toString();
+                if (syncLastRecord && lastRecordTs > 0L) {
+                    prefs.renamePlayerAndEntry(name, lastRecordTs, lastRecordSwap);
+                } else {
+                    prefs.setPlayerName(name);
+                }
                 refreshLeaderboard();
                 invalidate();
             })
@@ -854,7 +872,11 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private void finishTimedGame() {
         if (state == STATE_OVER) return;
         boolean isDaily = (playMode == MODE_DAILY);
-        lastRankAchieved = prefs.recordTimedScore(isDaily, swapMode, score, maxCombo, movesUsed);
+        GamePrefs.RecordResult rec = prefs.recordTimedScore(isDaily, swapMode, score, maxCombo, movesUsed);
+        lastRankAchieved = rec.rank;
+        lastRecordTs = rec.timestamp;
+        lastRecordSwap = swapMode;
+        modalTouchActive = false;
         overWin = true;
         overTitle = isDaily ? "每日一分钟结算" : "一分钟竞速结算";
         String modeLabel = swapMode ? "滑换" : "点消";
@@ -1145,9 +1167,9 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         c.translate(sx, sy);
 
         // 顶部栏：大厅 + 标题 + 榜 + 重开
-        UiUtil.drawButton(c, btnBack, "‹ 大厅", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 12.5f * dp);
-        UiUtil.drawButton(c, btnRank, "榜", UiUtil.OCHRE_LIGHT, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 13f * dp);
-        UiUtil.drawButton(c, btnReset, "重开", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 12.5f * dp);
+        UiUtil.drawButton(c, btnBack, "‹ 大厅", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, pressedBtn == 0 ? 1f : 0f, p, 12.5f * dp);
+        UiUtil.drawButton(c, btnRank, "榜", UiUtil.OCHRE_LIGHT, UiUtil.INK, 1.9f * dp, 2.4f * dp, pressedBtn == 1 ? 1f : 0f, p, 13f * dp);
+        UiUtil.drawButton(c, btnReset, "重开", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, pressedBtn == 2 ? 1f : 0f, p, 12.5f * dp);
         p.setStyle(Paint.Style.FILL);
         p.setColor(UiUtil.INK);
         p.setTypeface(UiUtil.serifBold());
@@ -1162,15 +1184,16 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             boolean active = (playMode == i);
             int bg = active ? modeColors[i] : UiUtil.PAPER_WARM;
             int fg = active ? (i == MODE_DAILY ? UiUtil.INK : UiUtil.PAPER_CARD) : UiUtil.INK_SOFT;
-            UiUtil.drawButton(c, btnModes[i], modeLabels[i], bg, fg, 1.6f * dp, 1.8f * dp, active ? 0.35f : 0f, p, 11.8f * dp);
+            float pr = pressedBtn == (3 + i) ? 1f : (active ? 0.35f : 0f);
+            UiUtil.drawButton(c, btnModes[i], modeLabels[i], bg, fg, 1.6f * dp, 1.8f * dp, pr, p, 11.8f * dp);
         }
 
         // 第二行：点消 / 滑换 + 手感/每日提示
-        UiUtil.drawButton(c, btnModeTap, "点消", !swapMode ? UiUtil.CINNABAR : UiUtil.PAPER_CARD, !swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, !swapMode ? 0.3f : 0f, p, 11.8f * dp);
-        UiUtil.drawButton(c, btnModeSwap, "滑换", swapMode ? UiUtil.INDIGO : UiUtil.PAPER_CARD, swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, swapMode ? 0.3f : 0f, p, 11.8f * dp);
+        UiUtil.drawButton(c, btnModeTap, "点消", !swapMode ? UiUtil.CINNABAR : UiUtil.PAPER_CARD, !swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, pressedBtn == 7 ? 1f : (!swapMode ? 0.3f : 0f), p, 11.8f * dp);
+        UiUtil.drawButton(c, btnModeSwap, "滑换", swapMode ? UiUtil.INDIGO : UiUtil.PAPER_CARD, swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, pressedBtn == 8 ? 1f : (swapMode ? 0.3f : 0f), p, 11.8f * dp);
         if (!swapMode) {
             boolean single = prefs.isGemSingleTap();
-            UiUtil.drawButton(c, btnSingleTap, single ? "单击直消" : "二次确认", UiUtil.PAPER_CARD, UiUtil.INK_SOFT, 1.4f * dp, 1.6f * dp, 0f, p, 10.8f * dp);
+            UiUtil.drawButton(c, btnSingleTap, single ? "单击直消" : "二次确认", UiUtil.PAPER_CARD, UiUtil.INK_SOFT, 1.4f * dp, 1.6f * dp, pressedBtn == 9 ? 1f : 0f, p, 10.8f * dp);
         } else if (playMode == MODE_DAILY) {
             UiUtil.drawPaperCard(c, btnSingleTap, 8f * dp, 0xFFF5E6C4, UiUtil.OCHRE, 1.2f * dp, 0f, p);
             p.setStyle(Paint.Style.FILL);
@@ -1455,6 +1478,16 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         p.setTextSize(13.8f * dp);
         c.drawText(overSub, modalRect.centerX(), modalRect.top + 144f * dp, p);
 
+        if (isTimedMode()) {
+            UiUtil.drawPaperCard(c, modalNameBtn, 10f * dp, UiUtil.PAPER_WARM, UiUtil.OCHRE, 1.5f * dp, 1.5f * dp, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(UiUtil.sansBold());
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(UiUtil.INK);
+            p.setTextSize(12.5f * dp);
+            c.drawText("榜上留名：" + prefs.getPlayerName() + "（点此改名）", modalNameBtn.centerX(), modalNameBtn.centerY() + 4.5f * dp, p);
+        }
+
         String primary = (playMode == MODE_STAGE && overWin) ? "下一关" : "再来一局";
         String secondary = isTimedMode() ? "看排行榜" : "返回大厅";
         UiUtil.drawButton(c, modalPrimary, primary, UiUtil.CINNABAR, UiUtil.PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 14f * dp);
@@ -1487,21 +1520,25 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         UiUtil.drawButton(c, lbTabAll, "历史一分钟榜",
             !lbDailyTab ? UiUtil.INDIGO : UiUtil.PAPER_WARM, !lbDailyTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, !lbDailyTab ? 0.3f : 0f, p, 12f * dp);
 
-        // 点消 / 滑换 + 改名
+        // 点消 / 滑换
         UiUtil.drawButton(c, lbTabTap, "点消", !lbSwapTab ? UiUtil.CINNABAR : UiUtil.PAPER_CARD, !lbSwapTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.4f * dp, 1.4f * dp, !lbSwapTab ? 0.25f : 0f, p, 11.5f * dp);
         UiUtil.drawButton(c, lbTabSwap, "滑换", lbSwapTab ? UiUtil.INDIGO : UiUtil.PAPER_CARD, lbSwapTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.4f * dp, 1.4f * dp, lbSwapTab ? 0.25f : 0f, p, 11.5f * dp);
-        UiUtil.drawButton(c, lbEditName, "改名", UiUtil.PAPER_WARM, UiUtil.INK, 1.4f * dp, 1.4f * dp, 0f, p, 11f * dp);
 
-        // 昵称显示
+        // 醒目的“留名”横条
+        UiUtil.drawPaperCard(c, lbNameBar, 10f * dp, 0xFFF4E6C8, UiUtil.OCHRE, 1.4f * dp, 1.4f * dp, p);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setColor(UiUtil.INK);
+        p.setTextSize(12f * dp);
+        c.drawText("我的留名：" + prefs.getPlayerName(), lbNameBar.left + 12f * dp, lbNameBar.centerY() + 4.2f * dp, p);
         p.setTextAlign(Paint.Align.RIGHT);
-        p.setColor(UiUtil.INK_MUTED);
-        p.setTextSize(11f * dp);
-        c.drawText(prefs.getPlayerName(), lbEditName.left - 6f * dp, lbEditName.centerY() + 4f * dp, p);
+        p.setColor(UiUtil.CINNABAR_DARK);
+        p.setTextSize(11.5f * dp);
+        c.drawText("点此修改 ›", lbNameBar.right - 12f * dp, lbNameBar.centerY() + 4.2f * dp, p);
 
         // 列表区域
-        float listTop = lbTabTap.bottom + 12f * dp;
+        float listTop = lbNameBar.bottom + 10f * dp;
         float listBottom = lbPlayBtn.top - 24f * dp;
         RectF listBox = new RectF(lbRect.left + 16f * dp, listTop, lbRect.right - 16f * dp, listBottom);
         UiUtil.drawPaperCard(c, listBox, 12f * dp, UiUtil.PAPER, 0x33201B18, 1.2f * dp, 0f, p);
@@ -1571,12 +1608,53 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         UiUtil.drawButton(c, lbBackBtn, "关闭", UiUtil.PAPER_WARM, UiUtil.INK, 1.8f * dp, 2.6f * dp, 0f, p, 13f * dp);
     }
 
+    private int hitControlButton(float x, float y) {
+        if (btnBack.contains(x, y)) return 0;
+        if (btnRank.contains(x, y)) return 1;
+        if (btnReset.contains(x, y)) return 2;
+        for (int i = 0; i < 4; i++) {
+            if (btnModes[i].contains(x, y)) return 3 + i;
+        }
+        if (btnModeTap.contains(x, y)) return 7;
+        if (btnModeSwap.contains(x, y)) return 8;
+        if (!swapMode && btnSingleTap.contains(x, y)) return 9;
+        return -1;
+    }
+
+    private void triggerControlButton(int id) {
+        if (id == 0) {
+            audio.select(); haptics.tap(); onBack.run();
+        } else if (id == 1) {
+            audio.select(); haptics.tap(); openLeaderboard(playMode != MODE_SPRINT, swapMode);
+        } else if (id == 2) {
+            audio.select(); haptics.tap(); startNewGame(playMode);
+        } else if (id >= 3 && id <= 6) {
+            int targetMode = id - 3;
+            if (playMode != targetMode) {
+                audio.select(); haptics.tap(); startNewGame(targetMode);
+            }
+        } else if (id == 7 && swapMode) {
+            swapMode = false; audio.select(); haptics.tap(); startNewGame(playMode);
+        } else if (id == 8 && !swapMode) {
+            swapMode = true; audio.select(); haptics.tap(); startNewGame(playMode);
+        } else if (id == 9 && !swapMode) {
+            prefs.setGemSingleTap(!prefs.isGemSingleTap());
+            previewSet.clear();
+            audio.select(); haptics.tap();
+            hintMsg = prefs.isGemSingleTap() ? "点一片同色玉石直接引爆" : "先点选预览得分，再点一次引爆";
+        }
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
+        int action = e.getActionMasked();
 
         if (showLeaderboard) {
-            if (e.getAction() == MotionEvent.ACTION_UP) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                lbTouchActive = true;
+            } else if (action == MotionEvent.ACTION_UP && lbTouchActive) {
+                lbTouchActive = false;
                 if (lbClose.contains(x, y) || lbBackBtn.contains(x, y) || !lbRect.contains(x, y)) {
                     audio.select(); haptics.tap();
                     showLeaderboard = false;
@@ -1588,8 +1666,8 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                     lbSwapTab = false; audio.select(); haptics.tap(); refreshLeaderboard();
                 } else if (lbTabSwap.contains(x, y) && !lbSwapTab) {
                     lbSwapTab = true; audio.select(); haptics.tap(); refreshLeaderboard();
-                } else if (lbEditName.contains(x, y)) {
-                    audio.select(); haptics.tap(); promptEditPlayerName();
+                } else if (lbNameBar.contains(x, y)) {
+                    audio.select(); haptics.tap(); promptEditPlayerName(lastRecordTs > 0L);
                 } else if (lbPlayBtn.contains(x, y)) {
                     audio.select(); haptics.tap();
                     swapMode = lbSwapTab;
@@ -1597,15 +1675,23 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                     startNewGame(MODE_DAILY);
                 }
                 invalidate();
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                lbTouchActive = false;
             }
             return true;
         }
 
         if (state == STATE_OVER) {
-            if (e.getAction() == MotionEvent.ACTION_UP) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                modalTouchActive = true;
+            } else if (action == MotionEvent.ACTION_UP && modalTouchActive) {
+                modalTouchActive = false;
                 if (modalClose.contains(x, y)) {
                     audio.select(); haptics.tap();
                     onBack.run();
+                } else if (isTimedMode() && modalNameBtn.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    promptEditPlayerName(true);
                 } else if (modalPrimary.contains(x, y)) {
                     audio.select(); haptics.tap();
                     if (playMode == MODE_STAGE && overWin) stage++;
@@ -1618,36 +1704,22 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                         onBack.run();
                     }
                 }
+                invalidate();
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                modalTouchActive = false;
             }
             return true;
         }
 
-        if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            if (btnBack.contains(x, y)) { audio.select(); haptics.tap(); onBack.run(); return true; }
-            if (btnRank.contains(x, y)) { audio.select(); haptics.tap(); openLeaderboard(playMode != MODE_SPRINT, swapMode); return true; }
-            if (btnReset.contains(x, y)) { audio.select(); haptics.tap(); startNewGame(playMode); return true; }
-            for (int i = 0; i < 4; i++) {
-                if (btnModes[i].contains(x, y)) {
-                    if (playMode != i) {
-                        audio.select(); haptics.tap();
-                        startNewGame(i);
-                    }
-                    return true;
-                }
-            }
-            if (btnModeTap.contains(x, y) && swapMode) {
-                swapMode = false; audio.select(); haptics.tap(); startNewGame(playMode); return true;
-            }
-            if (btnModeSwap.contains(x, y) && !swapMode) {
-                swapMode = true; audio.select(); haptics.tap(); startNewGame(playMode); return true;
-            }
-            if (!swapMode && btnSingleTap.contains(x, y)) {
-                prefs.setGemSingleTap(!prefs.isGemSingleTap());
-                previewSet.clear();
-                audio.select(); haptics.tap();
-                hintMsg = prefs.isGemSingleTap() ? "点一片同色玉石直接引爆" : "先点选预览得分，再点一次引爆";
+        if (action == MotionEvent.ACTION_DOWN) {
+            int ctrl = hitControlButton(x, y);
+            if (ctrl >= 0) {
+                pressedBtn = ctrl;
+                haptics.tap();
+                invalidate();
                 return true;
             }
+            pressedBtn = -1;
             if (state != STATE_IDLE || timeExpired) return true;
             int gx = (int) Math.floor((x - boardLeft) / cellSize);
             int gy = (int) Math.floor((y - boardTop) / cellSize);
@@ -1662,25 +1734,47 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 handlePointClearTap(gx, gy);
             }
             return true;
-        } else if (e.getAction() == MotionEvent.ACTION_MOVE && swapMode && draggingSwap && state == STATE_IDLE && !timeExpired) {
-            float dx = x - touchDownX, dy = y - touchDownY;
-            float thresh = cellSize * 0.34f;
-            if (Math.max(Math.abs(dx), Math.abs(dy)) >= thresh) {
-                int tx = dragStartX, ty = dragStartY;
-                if (Math.abs(dx) > Math.abs(dy)) tx += dx > 0 ? 1 : -1;
-                else ty += dy > 0 ? 1 : -1;
-                draggingSwap = false;
-                if (isValid(tx, ty) && grid[ty][tx] != null && grid[dragStartY][dragStartX] != null) {
-                    swapAx = dragStartX; swapAy = dragStartY;
-                    swapBx = tx; swapBy = ty;
-                    audio.select();
-                    state = STATE_SWAP;
-                    stateTimer = 0.14f;
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (pressedBtn >= 0) {
+                if (hitControlButton(x, y) != pressedBtn) {
+                    pressedBtn = -1;
+                    invalidate();
+                }
+                return true;
+            }
+            if (swapMode && draggingSwap && state == STATE_IDLE && !timeExpired) {
+                float dx = x - touchDownX, dy = y - touchDownY;
+                float thresh = cellSize * 0.34f;
+                if (Math.max(Math.abs(dx), Math.abs(dy)) >= thresh) {
+                    int tx = dragStartX, ty = dragStartY;
+                    if (Math.abs(dx) > Math.abs(dy)) tx += dx > 0 ? 1 : -1;
+                    else ty += dy > 0 ? 1 : -1;
+                    draggingSwap = false;
+                    if (isValid(tx, ty) && grid[ty][tx] != null && grid[dragStartY][dragStartX] != null) {
+                        swapAx = dragStartX; swapAy = dragStartY;
+                        swapBx = tx; swapBy = ty;
+                        audio.select();
+                        state = STATE_SWAP;
+                        stateTimer = 0.14f;
+                    }
                 }
             }
             return true;
-        } else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+        } else if (action == MotionEvent.ACTION_UP) {
+            if (pressedBtn >= 0) {
+                int id = pressedBtn;
+                pressedBtn = -1;
+                if (hitControlButton(x, y) == id) {
+                    triggerControlButton(id);
+                }
+                invalidate();
+                return true;
+            }
             draggingSwap = false;
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            pressedBtn = -1;
+            draggingSwap = false;
+            invalidate();
         }
         return true;
     }

@@ -249,7 +249,9 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         // 副卡右：窑彩辨色
         drawColorCard(c, colorRect, pressAnim[2], Math.min(dp, colorRect.height()/208f));
 
-        drawSmallGame(c, runnerRect, emblemGate, "跃门突击", "穿门增弹", "定点防守",
+        int gateMaxSquad = prefs.getBest("gate_max_squad");
+        drawSmallGame(c, runnerRect, emblemGate, "跃门突击", "兵团倍增 · 射门",
+            gateMaxSquad > 1 ? "峰值 ×" + gateMaxSquad : "第 " + prefs.getGateStage() + " 关",
             0xFFE5ECF2, 0xFFD2DFE8, UiUtil.INDIGO, pressAnim[7], dp, 0.6f);
         int ringBest = prefs.getBest("ring");
         drawSmallGame(c, ringRect, emblemRing, "星环棋", "复制 · 跳跃",
@@ -284,7 +286,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
                 "• 星海四舰：横屏四人身份战舰卡牌，万局平衡调优",
                 "• 琉璃消消：闯关 / 真·无尽 / 1分钟竞速与每日挑战榜",
                 "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
-                "• 星环棋：双难度对弈　·　跃门突击：定点防守",
+                "• 星环棋：双难度对弈　·　跃门突击：兵团射门爽游",
                 "• 自动更新：进入游戏自动检测推荐，覆盖保留战绩",
                 "无广告 · 无账号 · 战绩与榜单保存在本机"
             };

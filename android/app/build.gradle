@@ -16,14 +16,13 @@ def hasReleaseSigning = releaseStoreFilePath && new File(releaseStoreFilePath).e
 android {
     namespace 'com.yulemokuai.game'
     compileSdk 34
-    sourceSets.main.assets.srcDir '../../web/runner'
 
     defaultConfig {
         applicationId "com.yulemokuai.game"
         minSdk 24
         targetSdk 34
-        versionCode 26
-        versionName "2.4.0"
+        versionCode 27
+        versionName "2.5.0"
         buildConfigField "String", "UPDATE_BASE_URL", '"https://jokerx.top/downloads/yule-mokuai/"'
     }
 
