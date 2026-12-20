@@ -43,6 +43,10 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
 
+        <activity android:name=".RingActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:screenOrientation="portrait" />
+
         <activity android:name=".GateActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:screenOrientation="fullUser" />
 
         <provider

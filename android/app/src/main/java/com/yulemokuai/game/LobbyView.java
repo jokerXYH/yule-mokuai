@@ -32,12 +32,12 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final BitmapShader paperShader;
     private final Bitmap emblemCard;
     private final Bitmap emblemGems;
-    private final Bitmap emblemColor;
+    private final Bitmap emblemColor, emblemRing, emblemGate;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint paperPaint = new Paint();
 
-    private final RectF runnerRect = new RectF();
+    private final RectF runnerRect = new RectF(), ringRect = new RectF();
     private final RectF cardRect = new RectF();
     private final RectF gemsRect = new RectF();
     private final RectF colorRect = new RectF();
@@ -54,8 +54,8 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final float[] dustS = new float[20];
     private final float[] dustV = new float[20];
 
-    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about
-    private final float[] pressAnim = new float[8];
+    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about,7=runner,8=ring
+    private final float[] pressAnim = new float[9];
     private boolean showAbout = false;
     private boolean updateAvailable = false;
     private String latestVersion = "";
@@ -73,6 +73,8 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         paperShader = UiUtil.loadPattern(ctx, R.drawable.tex_xuan_paper);
         paperPaint.setShader(paperShader);
         emblemCard = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_card);
+        emblemRing = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_ring);
+        emblemGate = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gate);
         emblemGems = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gems);
         emblemColor = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_color);
         Random rng = new Random(19);
@@ -113,7 +115,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
 
     private void layoutRegions(int w, int h) {
         if (w <= 0 || h <= 0) return;
-        float dp = getResources().getDisplayMetrics().density;
+        float dp = Math.min(getResources().getDisplayMetrics().density, w / 330f);
         float pad = 16f * dp;
         float headerTop = Math.max(topInset + 12f * dp, 24f * dp);
         float iconSz = 36f * dp;
@@ -125,7 +127,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         btnSound.set(btnHaptic.left - gap - iconSz, headerTop, btnHaptic.left - gap, headerTop + iconSz);
 
         float contentTop = headerTop + iconSz + 22f * dp;
-        float availH = h - contentTop - Math.max(bottomInset, 16f * dp) - 132f * dp;
+        float availH = h - contentTop - Math.max(bottomInset, 16f * dp) - 138f * dp;
         float heroH = Math.min(availH * 0.48f, Math.max(200f * dp, w * 0.62f));
         cardRect.set(pad, contentTop, w - pad, contentTop + heroH);
 
@@ -135,9 +137,12 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         gemsRect.set(pad, rowTop, pad + halfW, rowTop + subH);
         colorRect.set(gemsRect.right + 14f * dp, rowTop, w - pad, rowTop + subH);
 
-        runnerRect.set(pad, rowTop + subH + 14f * dp, w - pad, rowTop + subH + 68f * dp);
+        float smallTop = gemsRect.bottom + 14f * dp;
+        float smallH = Math.min(80f * dp, h - Math.max(bottomInset, 16f * dp) - 46f * dp - smallTop);
+        runnerRect.set(pad, smallTop, gemsRect.right, smallTop + smallH);
+        ringRect.set(colorRect.left, smallTop, w - pad, smallTop + smallH);
         float mw = Math.min(w - 36f * dp, 344f * dp);
-        float mh = 278f * dp;
+        float mh = 302f * dp;
         modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
         float btnW = (mw - 42f * dp) / 2f;
         modalCheck.set(modalRect.left + 16f * dp, modalRect.bottom - 58f * dp, modalRect.left + 16f * dp + btnW, modalRect.bottom - 18f * dp);
@@ -179,7 +184,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        float dp = getResources().getDisplayMetrics().density;
+        float dp = Math.min(getResources().getDisplayMetrics().density, w / 330f);
 
         // 宣纸底纹
         c.drawRect(0, 0, w, h, paperPaint);
@@ -229,7 +234,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         p.setTextSize(10.5f * dp);
         String subVer = updateAvailable && !latestVersion.isEmpty()
             ? "v" + BuildConfig.VERSION_NAME + " · 有新版 v" + latestVersion
-            : "深空三艺 · v" + BuildConfig.VERSION_NAME;
+            : "星图五艺 · v" + BuildConfig.VERSION_NAME;
         c.drawText(subVer, 61f * dp, headerMid + 16f * dp, p);
 
         drawIconBtn(c, btnSound, prefs.isSoundOn() ? "音" : "静", prefs.isSoundOn() ? UiUtil.PAPER_CARD : UiUtil.PAPER_WARM, pressAnim[3], dp, false);
@@ -238,18 +243,14 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         drawIconBtn(c, btnAbout, "记", UiUtil.PAPER_CARD, pressAnim[6], dp, false);
 
         // 主推大卡：横屏四人策略卡牌
-        drawHeroCard(c, cardRect, pressAnim[0], dp);
+        drawHeroCard(c, cardRect, pressAnim[0], Math.min(dp, cardRect.height()/210f));
         // 副卡左：双模式琉璃消消
-        drawGemsCard(c, gemsRect, pressAnim[1], dp);
+        drawGemsCard(c, gemsRect, pressAnim[1], Math.min(dp, gemsRect.height()/208f));
         // 副卡右：窑彩辨色
-        drawColorCard(c, colorRect, pressAnim[2], dp);
+        drawColorCard(c, colorRect, pressAnim[2], Math.min(dp, colorRect.height()/208f));
 
-        UiUtil.drawPaperCard(c, runnerRect, 15f * dp, 0xFF163A52, UiUtil.INK, 2f * dp, 4f * dp, p);
-        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setColor(0xFFFFDA83);
-        p.setTypeface(UiUtil.serifBold()); p.setTextSize(18f * dp);
-        c.drawText("跃门突击", runnerRect.left + 18f * dp, runnerRect.centerY() + 6f * dp, p);
-        p.setTextAlign(Paint.Align.RIGHT); p.setColor(0xFFDDFAFF); p.setTextSize(12f * dp);
-        c.drawText("定点防守 · 穿门增弹  ›", runnerRect.right - 18f * dp, runnerRect.centerY() + 4f * dp, p);
+        drawSmallGame(c, runnerRect, emblemGate, "跃门突击", "穿门增弹", 0xFF163A52, pressAnim[7], dp);
+        drawSmallGame(c, ringRect, emblemRing, "星环棋", "复制 · 跳跃", 0xFF18273D, pressAnim[8], dp);
 
         // 底部战绩条
         float footY = h - Math.max(bottomInset, 14f * dp) - 20f * dp;
@@ -276,6 +277,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
                 "• 星海四舰：横屏四人身份战舰卡牌，万局平衡调优",
                 "• 琉璃消消：点消 + 滑换三消双模式，含道具组合",
                 "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
+                "• 星环棋：双难度对弈　·　跃门突击：定点防守",
                 "• 在线更新：经 jokerx.top 校验下载，覆盖保留记录",
                 "无广告 · 无账号 · 战绩均保存在本机"
             };
@@ -287,6 +289,21 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             UiUtil.drawButton(c, modalCheck, updateAvailable ? "立即更新" : "检查更新", UiUtil.INDIGO, UiUtil.PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 13.5f * dp);
             UiUtil.drawButton(c, modalClose, "知道了", UiUtil.CINNABAR, UiUtil.PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 13.5f * dp);
         }
+    }
+
+    private void drawSmallGame(Canvas c, RectF r, Bitmap icon, String title, String sub, int bg, float press, float dp) {
+        c.save();
+        c.translate(0, press * 3f * dp);
+        UiUtil.drawPaperCard(c, r, 15f * dp, bg, UiUtil.INK, 2f * dp, (4f - press * 3f) * dp, p);
+        float size = Math.min(r.width() * .32f, Math.min(60f * dp, r.height() * .78f));
+        float x = r.left + size + 18f * dp;
+        drawBitmapCentered(c, icon, r.left + 10f * dp + size / 2, r.centerY(), size);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setColor(0xFFFFDA83);
+        p.setTypeface(UiUtil.serifBold()); p.setTextSize(Math.min(18f * dp, (r.right-x-6f*dp)/4));
+        c.drawText(title, x, r.centerY() - 1f * dp, p);
+        p.setColor(0xFFDDEAF1); p.setTextSize(12f * dp); p.setTypeface(UiUtil.sansBold());
+        c.drawText(sub, x, r.centerY() + 18f * dp, p);
+        c.restore();
     }
 
     private void drawIconBtn(Canvas c, RectF r, String ch, int bg, float press, float dp, boolean badge) {
@@ -482,6 +499,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private int hitTest(float x, float y) {
+        if (ringRect.contains(x, y)) return 8;
         if (runnerRect.contains(x, y)) return 7;
         if (cardRect.contains(x, y)) return 0;
         if (gemsRect.contains(x, y)) return 1;
@@ -546,6 +564,10 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             audio.select();
             haptics.pop();
             onLaunch.open("color");
+        } else if (id == 8) {
+            audio.select();
+            haptics.pop();
+            onLaunch.open("ring");
         } else if (id == 7) {
             onLaunch.open("runner");
         } else if (id == 3) {

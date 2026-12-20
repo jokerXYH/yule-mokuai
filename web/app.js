@@ -2,6 +2,7 @@
 window.AppNav = (() => {
   const modal = document.getElementById("modal");
   const views = {
+    ring: document.getElementById("view-ring"),
     lobby: document.getElementById("view-lobby"),
     gems: document.getElementById("view-gems"),
     color: document.getElementById("view-color"),
@@ -38,6 +39,7 @@ window.AppNav = (() => {
   }
 
   function show(target) {
+    if (cur === "ring") RingGame.stop();
     if (cur === "gems") GemsModule.stop();
     if (cur === "color") ColorBlocksModule.stop();
     if (cur === "runner") GateRun.stop();
@@ -47,6 +49,7 @@ window.AppNav = (() => {
     cur = target;
     window.scrollTo(0, 0);
     refreshStats();
+    if (target === "ring") RingGame.start();
     if (target === "gems") GemsModule.start();
     if (target === "color") ColorBlocksModule.start();
     if (target === "runner") GateRun.start();
@@ -54,6 +57,7 @@ window.AppNav = (() => {
   }
 
   document.addEventListener("pointerdown", () => GameAudio.unlock(), { once: true });
+  document.getElementById("open-ring").onclick = () => { GameAudio.select(); show("ring"); };
   document.getElementById("open-runner").onclick = () => show("runner");
   document.getElementById("open-card").onclick = () => { GameAudio.stamp(); show("card"); };
   document.getElementById("open-gems").onclick = () => { GameAudio.select(); show("gems"); };
@@ -70,7 +74,7 @@ window.AppNav = (() => {
     openModal({
       seal: "弈",
       title: "星图游廊 · 原生版说明",
-      body: "保留并打磨的三款精品原生游戏：\n• 星海四舰（横屏 4 人策略卡牌 · 70 张直观牌 · 10 艘特性战舰 · 复古星图特效）\n• 琉璃消消（点消 + 滑换三消双模式）\n• 窑彩辨色（釉面瓷砖质感 + OKLCH 色差）\n最终交付物为原生 Android APK 安装包。",
+      body: "五款原生游戏：\n• 星环棋（复制、跳跃、翻转 · 双难度人机对弈）\n• 跃门突击（定点防守 · 穿门增弹）\n• 星海四舰（横屏 4 人策略卡牌 · 70 张直观牌 · 10 艘特性战舰 · 复古星图特效）\n• 琉璃消消（点消 + 滑换三消双模式）\n• 窑彩辨色（釉面瓷砖质感 + OKLCH 色差）\n最终交付物为原生 Android APK 安装包。",
       actions: [["知道了"]],
     });
   };
@@ -84,6 +88,7 @@ window.AppNav = (() => {
     document.getElementById("card-title-lobby").textContent = window.CardData.title;
   }
 
+  if (location.hash === "#ring") queueMicrotask(() => show("ring"));
   if (location.hash === "#runner") show("runner");
   return { home: () => show("lobby"), show, openModal, refreshStats };
 })();

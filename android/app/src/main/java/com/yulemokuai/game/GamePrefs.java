@@ -14,6 +14,11 @@ public final class GamePrefs {
         sp = ctx.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
+    boolean ringHard() { return sp.getBoolean("ring_hard", false); }
+    void ringHard(boolean hard) { sp.edit().putBoolean("ring_hard", hard).apply(); }
+    boolean ringTrained() { return sp.getBoolean("ring_trained", false); }
+    void markRingTrained() { sp.edit().putBoolean("ring_trained", true).apply(); }
+
     public boolean isSoundOn() {
         return sp.getBoolean("sound_on", true);
     }

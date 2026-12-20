@@ -1,0 +1,648 @@
+/* Enamel pieces and brass trim match the lobby medallion. */
+#view-ring {max-width:min(480px, max(290px, 100dvh - 268px));}
+#view-ring .top-bar strong {display:flex;gap:7px;align-items:center}
+#view-ring .top-bar img {width:34px}
+#view-ring #score {margin:16px 0 14px;padding:11px;font-size:14px;font-weight:700;color:var(--indigo)}
+#view-ring #score span:last-child {color:#99441f}
+#view-ring #board {display:grid;grid-template-columns:repeat(7,1fr);touch-action:manipulation;user-select:none}
+#view-ring #board button {aspect-ratio:1;min-width:0}
+#view-ring #hint {color:var(--ink-soft);text-align:center;font-size:14px;line-height:1.5;margin:15px 0}
+#view-ring #tools {display:flex;align-items:center;justify-content:center;gap:7px}
+#view-ring #tools button {padding:10px clamp(7px,2.4vw,14px);font-size:13px;min-height:40px;border-radius:10px}
+#view-ring #tools button:nth-child(2) {background:var(--ochre-l)}
+#view-ring .tut-bar {background:#ede2ca;color:var(--ink);border:1px solid #bba375;border-radius:9px;margin-bottom:10px;padding:8px}
+#view-ring .tut-label,#view-ring .tut-counter {color:var(--indigo)}
+#view-ring .tut-dot {border-radius:50%;border:1px solid #96764a;background:#fff9ec;box-shadow:none}
+#view-ring .tut-dot.is-now {background:#e4a63e}
+#view-ring .tut-dot.is-done {background:var(--indigo)}
+#view-ring.tut-on #hint {background:#faf5eb;border:1px solid #c5aa7a;border-radius:10px;margin:15px 0 10px}
+#view-ring.tut-on #tools button:last-child {background:#274c5e;color:#fff7e5}
+
+
+[data-id="ataxx"] {
+  --ax-hand: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'><path fill='%23091820' d='M4 0h2v1h-2zM3 1h1v1h-1zM6 1h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM3 3h1v1h-1zM6 3h3v1h-3zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h3v1h-3zM1 5h3v1h-3zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h1v1h-1zM3 6h1v1h-1zM6 6h1v1h-1zM9 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM13 7h1v1h-1zM0 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM13 9h1v1h-1zM1 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM12 11h1v1h-1zM2 12h1v1h-1zM11 12h1v1h-1zM3 13h8v1h-8z'/><path fill='%23fff6dd' d='M4 1h2v1h-2zM4 2h2v1h-2zM4 3h2v1h-2zM4 4h2v1h-2zM7 4h2v1h-2zM4 5h2v1h-2zM7 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM4 6h2v1h-2zM7 6h2v1h-2zM10 6h3v1h-3zM1 7h12v1h-12zM1 8h12v1h-12zM2 9h9v1h-9zM12 9h1v1h-1zM2 10h8v1h-8zM12 10h1v1h-1zM3 11h6v1h-6zM11 11h1v1h-1zM3 12h1v1h-1zM10 12h1v1h-1z'/><path fill='%23dfc183' d='M11 9h1v1h-1zM10 10h2v1h-2zM9 11h2v1h-2zM4 12h6v1h-6z'/></svg>");
+  --ax-blue:url("assets/ring_blue.png");
+  --ax-orange:url("assets/ring_orange.png");
+  --ax-frame: #112a34;
+  --ax-frame-hi: #3a6f7f;
+  --ax-frame-lo: #07141a;
+  --ax-tile-a: #203853;
+  --ax-tile-b: #2a4966;
+  --ax-gold: #f4cf6d;
+  --ax-cyan: #7be3ed;
+}
+
+/* 黄铜棋盘框 */
+[data-id="ataxx"] #board {
+  position: relative;
+  padding: 7px;
+  gap: 3px;
+  border-radius: 6px;
+  background-color: var(--ax-frame);
+  background-image: linear-gradient(180deg, #caab6f 0%, #88613b 100%);
+  border: 2px solid #684323;
+  box-shadow:
+    inset 2px 2px 0 #3f788959,
+    inset -2px -2px 0 #07151cb8,
+    0 0 0 2px #071319,
+    0 6px 0 #06111799;
+}
+
+/* 靛蓝棋格 */
+[data-id="ataxx"] #board .ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid #132136;
+  background-color: var(--ax-tile-a);
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.035) 0%,
+      rgba(255, 255, 255, 0.035) 30%,
+      transparent 30%
+    ),
+    radial-gradient(rgba(118, 194, 212, 0.055) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    8px 8px;
+  box-shadow:
+    inset 1px 1px 0 #24516288,
+    inset -1px -1px 0 #081820aa;
+  transition:
+    background-color 0.14s,
+    box-shadow 0.14s,
+    transform 0.12s;
+}
+
+[data-id="ataxx"] #board .ring.alt {
+  background-color: var(--ax-tile-b);
+  box-shadow:
+    inset 1px 1px 0 #2f657899,
+    inset -1px -1px 0 #0b212cb8;
+}
+
+@media (hover: hover) {
+  [data-id="ataxx"] #board .ring:hover {
+    filter: brightness(1.1);
+  }
+}
+
+/* 珐琅日月棋子 */
+[data-id="ataxx"] #board .ring:before {
+  content: "";
+  display: block;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  image-rendering: auto;
+  transition:
+    transform 0.14s ease-out,
+    opacity 0.1s linear;
+}
+
+[data-id="ataxx"] #board .r1:before,
+[data-id="ataxx"] #board .r2:before {
+  width: 86%;
+  height: 86%;
+  filter: drop-shadow(0 2px 0 rgba(3, 12, 18, 0.62));
+}
+
+[data-id="ataxx"] #board .r1:before {
+  background-image: var(--ax-blue);
+}
+
+[data-id="ataxx"] #board .r2:before {
+  background-image: var(--ax-orange);
+}
+
+/* 延迟翻面期临时展示旧颜色，保证依次翻转视觉准确 */
+[data-id="ataxx"] #board .fx-pre-1:before {
+  background-image: var(--ax-blue);
+}
+[data-id="ataxx"] #board .fx-pre-2:before {
+  background-image: var(--ax-orange);
+}
+[data-id="ataxx"] #board .fx-hide:before {
+  opacity: 0;
+}
+
+/* 选中态：暖金框 + 棋子微浮 */
+[data-id="ataxx"] #board .selected {
+  z-index: 2;
+  outline: 2px solid var(--ax-gold);
+  outline-offset: -1px;
+  box-shadow:
+    inset 0 0 0 2px #f4cf6d44,
+    0 0 0 1px #08151d;
+}
+[data-id="ataxx"] #board .selected:before {
+  transform: translateY(-2px) scale(1.03);
+}
+
+/* 复制实心点 / 跳跃空心圈 */
+[data-id="ataxx"] #board .d1:before {
+  width: 24%;
+  height: 24%;
+  background: var(--ax-cyan);
+  border: 1px solid #0a2029;
+  box-shadow:
+    inset 1px 1px 0 #d9fbff,
+    0 1px 0 #07161e;
+  border-radius:50%;
+}
+
+[data-id="ataxx"] #board .d2:before {
+  width: 30%;
+  height: 30%;
+  background: rgba(10, 31, 41, 0.28);
+  border: 2px solid #6fc8d6;
+  border-radius:50%;
+  box-shadow: 0 0 0 1px #0a2029aa;
+}
+
+/* 上一步落子角落小菱标，避免遮住棋面星纹 */
+[data-id="ataxx"] #board .latest:after {
+  content: "";
+  position: absolute;
+  right: 11%;
+  bottom: 11%;
+  width: 16%;
+  height: 16%;
+  background: #fff2c6;
+  border: 1px solid #091b24;
+  border-radius:50%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 教学专用高亮格 */
+[data-id="ataxx"] #board .t-pick,
+[data-id="ataxx"] #board .t-target {
+  z-index: 2;
+  outline: 2px solid var(--ax-gold);
+  outline-offset: -1px;
+  animation: ax-pulse-gold 1.15s steps(4, end) infinite;
+}
+
+[data-id="ataxx"] #board .t-pick-soft {
+  box-shadow:
+    inset 1px 1px 0 #7be3ed55,
+    inset -1px -1px 0 #092029;
+}
+
+[data-id="ataxx"] #board .t-flip-preview {
+  outline: 2px dashed #8beaf4;
+  outline-offset: -2px;
+  background-color: #214e5d;
+  animation: ax-pulse-flip 1s ease-in-out infinite;
+}
+
+/* 落子/翻转/错误微动效 */
+[data-id="ataxx"] #board .fx-land:before {
+  animation: ax-land 0.22s ease-out;
+}
+[data-id="ataxx"] #board .fx-grow:before {
+  animation: ax-grow 0.24s ease-out;
+}
+[data-id="ataxx"] #board .fx-flip-flash:after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1.5px solid #c9fbff;
+  border-radius: 3px;
+  pointer-events: none;
+  animation: ax-flash 0.22s ease-out forwards;
+}
+[data-id="ataxx"] #board .fx-wrong {
+  outline: 2px solid #f08a6c !important;
+  outline-offset: -1px;
+  animation: ax-shake 0.2s steps(4, end);
+}
+
+/* 叠加层：教学引导箭头、像素手指、跳跃轨迹与残影 */
+[data-id="ataxx"] .ataxx-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: visible;
+}
+
+[data-id="ataxx"] .ataxx-fx-guide,
+[data-id="ataxx"] .ataxx-fx-anim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+[data-id="ataxx"] .ataxx-arrow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+[data-id="ataxx"] .ataxx-arrow path {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+[data-id="ataxx"] .ataxx-arrow .arrow-shadow {
+  stroke: rgba(5, 16, 22, 0.85);
+  stroke-width: 5.5px;
+}
+
+[data-id="ataxx"] .ataxx-arrow .arrow-line {
+  stroke: #f6d574;
+  stroke-width: 2.8px;
+}
+
+[data-id="ataxx"] .ataxx-arrow.is-jump .arrow-line {
+  stroke: #7ee8f2;
+  stroke-dasharray: 5 4;
+  animation: ax-dash 0.7s linear infinite;
+}
+
+[data-id="ataxx"] .ataxx-arrow .arrow-head {
+  stroke: #f6d574;
+  stroke-width: 2.8px;
+}
+
+[data-id="ataxx"] .ataxx-arrow.is-jump .arrow-head {
+  stroke: #7ee8f2;
+}
+
+[data-id="ataxx"] .ataxx-hand {
+  position: absolute;
+  background-image: var(--ax-hand);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: auto;
+  filter: drop-shadow(0 2px 0 rgba(5, 15, 20, 0.72));
+  animation: ax-hand-tap 0.9s ease-in-out infinite;
+  transform-origin: 35% 15%;
+}
+
+[data-id="ataxx"] .ataxx-hand.is-down {
+  animation-name: ax-hand-tap-down;
+  transform-origin: 35% 85%;
+}
+
+[data-id="ataxx"] .ataxx-hand.is-flip {
+  transform: scaleX(-1);
+  animation-name: ax-hand-tap-flip;
+}
+
+[data-id="ataxx"] .ataxx-hand.is-down.is-flip {
+  animation-name: ax-hand-tap-down-flip;
+}
+
+[data-id="ataxx"] .ataxx-fly {
+  position: absolute;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: auto;
+  filter: drop-shadow(0 5px 0 rgba(3, 12, 18, 0.45));
+  will-change: transform;
+}
+[data-id="ataxx"] .ataxx-fly.r1 {
+  background-image: var(--ax-blue);
+}
+[data-id="ataxx"] .ataxx-fly.r2 {
+  background-image: var(--ax-orange);
+}
+
+[data-id="ataxx"] .ataxx-trail {
+  position: absolute;
+  border-radius: 1px;
+  background: #8beaf4;
+  border: 1px solid #092029;
+  will-change: transform, opacity;
+}
+[data-id="ataxx"] .ataxx-trail.is-orange {
+  background: #ffc96b;
+  border-color: #2f1208;
+}
+
+[data-id="ataxx"] .ataxx-beam {
+  position: absolute;
+  height: 4px;
+  transform-origin: 0 50%;
+  background: #82e8f2;
+  border: 1px solid #092029;
+  border-radius: 1px;
+}
+[data-id="ataxx"] .ataxx-beam.is-orange {
+  background: #ffbf59;
+  border-color: #2f1208;
+}
+
+[data-id="ataxx"] .ataxx-ripple {
+  position: absolute;
+  border: 2px solid #8cebf4;
+  border-radius: 4px;
+  opacity: 0.85;
+  transform: scale(0.45);
+  transition:
+    transform 0.26s ease-out,
+    opacity 0.26s ease-out;
+}
+[data-id="ataxx"] .ataxx-ripple.is-orange {
+  border-color: #ffc864;
+}
+[data-id="ataxx"] .ataxx-ripple.go {
+  transform: scale(1.18);
+  opacity: 0;
+}
+
+/* 教学紧凑进度条与指引样式 */
+[data-id="ataxx"] .tut-bar[hidden],
+[data-id="ataxx"] #tools button[hidden] {
+  display: none;
+}
+
+[data-id="ataxx"] .tut-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #0e242f;
+  border: 1px solid #2c5b6a;
+  box-shadow: inset 1px 1px 0 #3f7a8b40;
+}
+
+[data-id="ataxx"] .tut-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-id="ataxx"] .tut-dot {
+  width: 9px;
+  height: 9px;
+  background: #1c3f4d;
+  border: 1px solid #081820;
+  box-shadow: inset 1px 1px 0 #2e5d6f;
+}
+
+[data-id="ataxx"] .tut-dot.is-done {
+  background: #61cfc4;
+  box-shadow: inset 1px 1px 0 #b7f7ee;
+}
+
+[data-id="ataxx"] .tut-dot.is-now {
+  background: var(--ax-gold);
+  box-shadow:
+    inset 1px 1px 0 #fff2be,
+    0 0 0 1px #f4cf6d55;
+}
+
+[data-id="ataxx"] .tut-label {
+  flex: 1;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbe7ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-id="ataxx"] .tut-counter {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8cc4cf;
+  letter-spacing: 0.5px;
+}
+
+[data-id="ataxx"].tut-on #score {
+  padding: 10px 0 8px;
+  font-size: 13px;
+}
+
+[data-id="ataxx"].tut-on #hint {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: #0e242f;
+  border: 1px solid #2d5e6d;
+  color: #e6f4f6;
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-id="ataxx"] #tools {
+  gap: 8px;
+}
+
+[data-id="ataxx"] #tools button {
+  border-radius: 6px;
+}
+
+[data-id="ataxx"].tut-on #tools button:first-child {
+  background: #1a3a48;
+  color: #e3f2f5;
+  border: 1px solid #346878;
+  box-shadow:
+    inset 1px 1px 0 #508a9b44,
+    0 2px #132136;
+}
+
+[data-id="ataxx"] #tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@keyframes ax-pulse-gold {
+  0%,
+  100% {
+    background-color: rgba(244, 207, 109, 0.14);
+    box-shadow: inset 0 0 0 2px #f4cf6d99;
+  }
+  50% {
+    background-color: rgba(244, 207, 109, 0.03);
+    box-shadow: inset 0 0 0 2px #f4cf6d3d;
+  }
+}
+
+@keyframes ax-pulse-flip {
+  0%,
+  100% {
+    outline-color: #8beaf4;
+  }
+  50% {
+    outline-color: #f4cf6d;
+  }
+}
+
+@keyframes ax-dash {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes ax-hand-tap {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes ax-hand-tap-down {
+  0%,
+  100% {
+    transform: scaleY(-1) translateY(0);
+  }
+  50% {
+    transform: scaleY(-1) translateY(-5px);
+  }
+}
+
+@keyframes ax-hand-tap-flip {
+  0%,
+  100% {
+    transform: scaleX(-1) translateY(0);
+  }
+  50% {
+    transform: scaleX(-1) translateY(-5px);
+  }
+}
+
+@keyframes ax-hand-tap-down-flip {
+  0%,
+  100% {
+    transform: scale(-1, -1) translateY(0);
+  }
+  50% {
+    transform: scale(-1, -1) translateY(-5px);
+  }
+}
+
+@keyframes ax-land {
+  0% {
+    transform: scale(1.12, 0.88);
+  }
+  55% {
+    transform: scale(0.96, 1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ax-grow {
+  0% {
+    transform: scale(0.2);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ax-flash {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes ax-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+/* 320px~380px 手机端紧凑适配 */
+@media (max-width: 380px) {
+  [data-id="ataxx"] #board {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 5px;
+  }
+  [data-id="ataxx"] #score {
+    padding: 10px 0 8px;
+    font-size: 12px;
+  }
+  [data-id="ataxx"] .tut-bar {
+    gap: 6px;
+    padding: 4px 6px;
+    margin-bottom: 6px;
+  }
+  [data-id="ataxx"] .tut-dot {
+    width: 8px;
+    height: 8px;
+  }
+  [data-id="ataxx"] .tut-label,
+  [data-id="ataxx"] .tut-counter {
+    font-size: 11px;
+  }
+  [data-id="ataxx"] #hint {
+    font-size: 12px;
+    margin: 9px 0;
+  }
+  [data-id="ataxx"].tut-on #hint {
+    font-size: 12px;
+    padding: 6px 8px;
+    min-height: 34px;
+  }
+  [data-id="ataxx"] #tools {
+    gap: 5px;
+  }
+  [data-id="ataxx"] #tools button {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
+
+/* 减少动态偏好：关闭所有动画与过渡，保留清晰静态高亮 */
+@media (prefers-reduced-motion: reduce) {
+  [data-id="ataxx"] #board .ring,
+  [data-id="ataxx"] #board .ring:before,
+  [data-id="ataxx"] .ataxx-ripple {
+    transition: none !important;
+  }
+  [data-id="ataxx"] #board .t-pick,
+  [data-id="ataxx"] #board .t-target,
+  [data-id="ataxx"] #board .t-flip-preview,
+  [data-id="ataxx"] #board .fx-land:before,
+  [data-id="ataxx"] #board .fx-grow:before,
+  [data-id="ataxx"] #board .fx-flip-flash:after,
+  [data-id="ataxx"] #board .fx-wrong,
+  [data-id="ataxx"] .ataxx-arrow.is-jump .arrow-line,
+  [data-id="ataxx"] .ataxx-hand {
+    animation: none !important;
+  }
+  [data-id="ataxx"] #board .t-pick,
+  [data-id="ataxx"] #board .t-target {
+    background-color: rgba(244, 207, 109, 0.14);
+  }
+}

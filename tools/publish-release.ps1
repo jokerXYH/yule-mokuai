@@ -12,7 +12,7 @@ param(
         "全新定制复古星图应用图标与三款游戏专属徽标",
         "新增应用内自动检测更新，经 jokerx.top 下载并做 SHA-256 与签名校验"
     ),
-    [string]$GradleBat = "C:\Users\35954\.gradle\wrapper\dists\gradle-8.2.1-all\3ou6vv8g2udg8ml25g7mesvsk\gradle-8.2.1\bin\gradle.bat",
+    [string]$GradleBat = "",
     [string]$ExpectedCertSha256 = "65:06:75:28:2E:DA:6A:76:D6:3B:F9:4D:08:3F:DF:26:E6:6B:84:7D:88:AE:40:03:31:78:32:EA:8D:56:3E:30",
     [switch]$SkipBuild,
     [switch]$SkipMirror
@@ -26,6 +26,36 @@ if ($Notes.Count -eq 1 -and $Notes[0] -match '\|') {
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+# 自动补充本机常见工具路径（Gradle / JDK / Android SDK / GitHub CLI）
+if (-not $GradleBat) {
+    $gradleCandidates = @(
+        (Join-Path $HOME '.gradle\wrapper\dists\gradle-8.2.1-all\3ou6vv8g2udg8ml25g7mesvsk\gradle-8.2.1\bin\gradle.bat'),
+        'C:\Users\35954\.gradle\wrapper\dists\gradle-8.2.1-all\3ou6vv8g2udg8ml25g7mesvsk\gradle-8.2.1\bin\gradle.bat'
+    )
+    foreach ($cand in $gradleCandidates) {
+        if (Test-Path $cand) { $GradleBat = $cand; break }
+    }
+    if (-not $GradleBat) {
+        $foundGradle = Get-Command gradle -ErrorAction SilentlyContinue
+        if ($foundGradle) { $GradleBat = $foundGradle.Source }
+    }
+}
+if (-not $env:JAVA_HOME) {
+    $jdkDir = Get-ChildItem 'F:\Android\jdk21' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($jdkDir) { $env:JAVA_HOME = $jdkDir.FullName }
+}
+if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin')) -and ($env:PATH -notlike "*$(Join-Path $env:JAVA_HOME 'bin')*")) {
+    $env:PATH = "$(Join-Path $env:JAVA_HOME 'bin');$env:PATH"
+}
+if (-not $env:ANDROID_HOME -and (Test-Path 'F:\Android\sdk')) {
+    $env:ANDROID_HOME = 'F:\Android\sdk'
+    $env:ANDROID_SDK_ROOT = 'F:\Android\sdk'
+}
+$ghLocalBin = Join-Path $env:LOCALAPPDATA 'Programs\gh\bin'
+if (-not (Get-Command gh -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $ghLocalBin 'gh.exe'))) {
+    $env:PATH = "$ghLocalBin;$env:PATH"
+}
 
 $repo = 'jokerXYH/yule-mokuai'
 $hubRepo = 'jokerXYH/jokerx-hub-private'

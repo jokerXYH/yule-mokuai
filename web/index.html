@@ -8,6 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="assets/icon_192.png" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="ring.css" />
 </head>
 <body>
   <div id="bg-dust"></div>
@@ -64,8 +65,23 @@
       </button>
     </div>
 
-    <button id="open-runner"><strong>跃门突击</strong> 定点防守 · 穿门增弹　›</button>
+    <div class="arcade-row">
+      <button id="open-runner"><img src="assets/emblem_gate.png" alt=""><span>跃门突击<small>穿门增弹</small></span></button>
+      <button id="open-ring"><img src="assets/emblem_ring.png" alt=""><span>星环棋<small>复制 · 跳跃</small></span></button>
+    </div>
     <footer class="lobby-foot" id="lobby-foot">已战卡牌 0 局 · 消消闯关 第 1 关</footer>
+  </section>
+
+  <section id="view-ring" data-id="ataxx" class="view game-view" hidden>
+    <div class="top-bar">
+      <button class="paper-btn" data-back>‹ 大厅</button>
+      <strong><img src="assets/emblem_ring.png" alt="">星环棋</strong>
+      <button class="paper-btn" id="ring-reset">重开</button>
+    </div>
+    <div id="score" class="hud-card"></div>
+    <div id="board" aria-label="星环棋棋盘"></div>
+    <p id="hint" aria-live="polite"></p>
+    <div id="tools"></div>
   </section>
 
   <!-- 琉璃消消 -->
@@ -153,6 +169,8 @@
   <script src="card_fx.js"></script>
   <script src="card_game.js"></script>
   <script src="gate_run.js"></script>
+  <script src="brain.js"></script>
+  <script src="ring.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
