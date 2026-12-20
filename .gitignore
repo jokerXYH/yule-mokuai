@@ -3,3 +3,13 @@
 /battle.png
 /test.py
 /verify.py
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+__pycache__/
+*.pyc

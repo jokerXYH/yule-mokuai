@@ -1,12 +1,15 @@
 {
-  "name": "娱乐模块",
-  "short_name": "娱乐模块",
+  "name": "墨弈游廊 · 原生手游预览",
+  "short_name": "墨弈游廊",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f9f8ff",
-  "theme_color": "#faf8ff",
+  "background_color": "#f2ece0",
+  "theme_color": "#f2ece0",
   "icons": [
-    { "src": "app192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "app512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "assets/icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
   ]
 }

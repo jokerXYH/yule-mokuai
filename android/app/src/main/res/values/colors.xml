@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#F2ECE0</color>
+    <color name="paper_card">#FAF5EB</color>
+    <color name="ink">#201B18</color>
+    <color name="ink_muted">#625A51</color>
+    <color name="cinnabar">#C1352B</color>
+    <color name="indigo">#274C5E</color>
+    <color name="bamboo">#3E7057</color>
+    <color name="ochre">#D18F2A</color>
+    <color name="wood_dark">#3A2A1F</color>
+</resources>
