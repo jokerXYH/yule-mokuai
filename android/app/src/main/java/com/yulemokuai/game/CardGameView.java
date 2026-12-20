@@ -268,6 +268,16 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
     private boolean showLog = false;
     private boolean showRules = false;
     private boolean fastSpeed = false;
+    private final float[] speeds = {1f, 1.5f, 2f, 3f};
+    private int speedIndex;
+    private float stalled, hintUntil;
+    private String hint = "";
+    private CardInst pressed;
+    private int hover = -1;
+    private boolean convert;
+    private final RectF difficultyBtn = new RectF();
+    private final String[] difficulties = {"休闲", "标准", "困难", "专家"};
+    private final RectF convertBtn = new RectF();
     private boolean resultRecorded = false;
     private int inspectSeat = -1;
     private float aiTimer = 0.7f;
@@ -329,7 +339,10 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
     }
 
     private void startNewMatch() {
+        int difficulty = engine == null ? 1 : engine.difficulty;
         engine = new CardEngine(System.nanoTime(), false);
+        engine.difficulty = difficulty;
+        pressed = null; hover = -1; convert = false; hintUntil = stalled = 0; handSlots.clear();
         selectedCard = null; skillMode = false; resultRecorded = false;
         inspectSeat = -1; showRules = false; skyDim = 0f;
         flying.clear(); beams.clear(); missiles.clear(); arcs.clear(); flashes.clear();
@@ -859,6 +872,16 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (!running) return;
         float rawDt = Math.min(0.05f, Math.max(0.001f, (frameTimeNanos - lastNs) / 1e9f));
         lastNs = frameTimeNanos;
+        if (!engine.gameOver && !engine.isWaitingHumanResponse() && engine.phase != CardEngine.Phase.DISCARD
+                && !(engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0 && engine.remainingSteps() == 0)) {
+            stalled += rawDt;
+            if (stalled > 5f) {
+                engine.recover();
+                aiTimer = fxBeat = stalled = 0;
+                engine.step();
+            }
+        } else stalled = 0;
+        rawDt *= speeds[speedIndex] / (fastSpeed ? 1.5f : 1f);
         animTime += rawDt;
 
         float dp = dp();
@@ -872,14 +895,14 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (fxBeat <= 0f && !pacedQueue.isEmpty()) playNextFx(pacedQueue.poll());
 
         if (!engine.gameOver && pacedQueue.isEmpty() && fxBeat <= 0f) {
-            if (engine.phase == CardEngine.Phase.AI_WAIT) {
+            if (engine.phase == CardEngine.Phase.AI_WAIT || engine.phase == CardEngine.Phase.RESOLVING) {
                 aiTimer -= dt;
                 if (aiTimer <= 0f) {
-                    engine.step();
+                    engine.step(); stalled = 0;
                     drainEngineFx();
                     aiTimer = fastSpeed ? 0.35f : 0.64f;
                 }
-            } else if (engine.phase != CardEngine.Phase.PLAY && !engine.isWaitingHumanResponse()) {
+            } else if (engine.phase != CardEngine.Phase.PLAY && engine.phase != CardEngine.Phase.DISCARD && !engine.isWaitingHumanResponse()) {
                 engine.step();
                 drainEngineFx();
             }
@@ -1041,7 +1064,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             CardInst c = me.hand.get(i);
             HandSlot hs = new HandSlot();
             hs.card = c;
-            float lift = (c == selectedCard) ? 20f * dp : (isCardHighlighted(c) ? 7f * dp : 0f);
+            float lift = (c == selectedCard || engine.discards.contains(c)) ? 20f * dp : (isCardHighlighted(c) ? 7f * dp : 0f);
             float lx = ox + i * step;
             hs.rect.set(lx, baseBottom - ch - lift, lx + cw, baseBottom - lift);
             handSlots.add(hs);
@@ -1058,6 +1081,11 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             if (skillMode) {
                 if ("suwen".equals(me.general.id)) return !c.suit.isBlack;
                 return true;
+            }
+            if (canConvert(c)) return true;
+            if (engine.needsTarget(c)) {
+                for (int s = 1; s < 4; s++) if (engine.isValidTarget(me, c, s)) return true;
+                return false;
             }
             if ("peach".equals(c.def.id)) return me.hp < me.maxHp;
             if ("wine".equals(c.def.id)) return !me.drunk;
@@ -1152,7 +1180,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         drawDarkBtn(c, btnBack, "‹ 大厅", 0xFF162438, CARD_IVORY, dp, 10.5f * dp);
         drawDarkBtn(c, btnLog, showLog ? "收战报" : "战报", showLog ? BRASS : 0xFF162438, showLog ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
         drawDarkBtn(c, btnRules, showRules ? "收规则" : "规则", showRules ? BRASS : 0xFF162438, showRules ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
-        drawDarkBtn(c, btnSpeed, fastSpeed ? "1.5x" : "1x", fastSpeed ? BRASS : 0xFF162438, fastSpeed ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
+        drawDarkBtn(c, btnSpeed, speedIndex == 1 ? "1.5x" : (int) speeds[speedIndex] + "x", fastSpeed ? BRASS : 0xFF162438, fastSpeed ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
         drawDarkBtn(c, btnReset, "重开", 0xFF162438, CARD_IVORY, dp, 10f * dp);
 
         // 中央厚叠牌堆
@@ -1171,7 +1199,23 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
 
         p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(UiUtil.sansBold()); p.setColor(0xFFCFD8E4); p.setTextSize(10.5f * dp);
-        c.drawText("第 " + engine.roundCount + " 轮 · 当前：" + engine.seatTag(engine.turnSeat), btnRules.right + 10f * dp, btnRules.centerY() + 3.5f * dp, p);
+        String turn = "第 " + engine.roundCount + " 轮 · " + engine.seatTag(engine.turnSeat);
+        float space = seatRects[2].left - btnRules.right - 12f * dp;
+        if (space > 45f * dp) {
+            p.setTextScaleX(Math.min(1f, space / p.measureText(turn)));
+            c.drawText(turn, btnRules.right + 6f * dp, btnRules.centerY() + 3.5f * dp, p);
+            p.setTextScaleX(1f);
+        }
+        if (!showLog) {
+            p.setTextSize(9.5f * dp); p.setColor(0xFFD4E4EC); p.setTextAlign(Paint.Align.RIGHT);
+            for (int i = 0; i < Math.min(2,engine.logs.size()); i++) {
+                String line = engine.logs.get(engine.logs.size()-1-i);
+                float max = seatRects[1].right - seatRects[2].right - 12f*dp;
+                int len = p.breakText(line, true, max, null);
+                c.drawText(len == line.length() ? line : line.substring(0,Math.max(0,len-1))+"…",
+                        seatRects[1].right, btnReset.bottom + (25f-12f*i)*dp, p);
+            }
+        }
 
         // 四艘战舰铭牌 + 常驻微光星阵 + 独立实体动态飞船模型
         for (int s = 0; s < 4; s++) drawSeat(c, engine.players[s], seatRects[s], s == engine.turnSeat, isTargetableNow(s), dp);
@@ -1179,7 +1223,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         for (int s = 0; s < 4; s++) drawDynamicShip(c, s, dp);
 
         // 目标引导线（直连真实飞船位置）
-        if (selectedCard != null && engine.phase == CardEngine.Phase.PLAY && (engine.needsTarget(selectedCard) || skillMode)) {
+        if (selectedCard != null && engine.phase == CardEngine.Phase.PLAY && (convert || engine.needsTarget(selectedCard) || skillMode)) {
             PointF from = shipPos(0);
             for (int s = 0; s < 4; s++) {
                 if (isTargetableNow(s)) {
@@ -1202,33 +1246,50 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
 
         layoutHandSlots();
         boolean waiting = engine.isWaitingHumanResponse();
-        for (HandSlot hs : handSlots) if (hs.card != selectedCard) drawCardFace(c, hs.rect, hs.card, isCardHighlighted(hs.card), waiting && !isCardHighlighted(hs.card), dp, 1f);
+        for (HandSlot hs : handSlots) if (hs.card != selectedCard) drawCardFace(c, hs.rect, hs.card, engine.discards.contains(hs.card) || isCardHighlighted(hs.card), (waiting || engine.phase == CardEngine.Phase.PLAY) && !isCardHighlighted(hs.card), dp, 1f);
         for (HandSlot hs : handSlots) if (hs.card == selectedCard) drawCardFace(c, hs.rect, hs.card, true, false, dp, 1.05f);
 
         // 操作提示条
         String cap = "";
-        if (waiting) cap = engine.respPrompt;
+        if (engine.phase == CardEngine.Phase.DISCARD) cap = "手牌上限 " + me.handLimit() + " · 请选择弃牌 " + engine.discards.size() + "/" + engine.discardCount();
+        else if (waiting) cap = engine.respPrompt;
+        else if (engine.remainingSteps() > 0) cap = "群攻结算中 · " + Math.min(3, 4 - engine.remainingSteps()) + "/3";
+        else if (engine.phase == CardEngine.Phase.AI_WAIT) cap = engine.seatTag(engine.turnSeat) + " 正在行动";
+        else if (hintUntil > animTime) cap = hint;
+        else if (convert && selectedCard != null) cap = "【" + selectedCard.def.name + "】转主炮 · 选择目标";
+        else if (selectedCard != null && "dodge".equals(selectedCard.def.id) && engine.needsTarget(selectedCard)) cap = "护盾转主炮 · 选择目标";
         else if (skillMode && activeSkill != null) cap = "【" + activeSkill.name + "】" + activeSkill.shortText;
         else if (selectedCard != null) cap = "【" + selectedCard.def.name + "】" + selectedCard.def.shortRule;
         else if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) cap = "你的回合：点牌后点「出牌」或目标战舰（双击/上滑可快出）";
         if (!cap.isEmpty()) {
             p.setTextSize(10.5f * dp);
             float cy = seatRects[0].top - 14f * dp;
+            for (HandSlot slot : handSlots) cy = Math.min(cy, slot.rect.top - 16f * dp);
             float cw = Math.min(w * 0.56f, p.measureText(cap) + 26f * dp);
             RectF cr = new RectF(midX - Math.max(120f * dp, cw * 0.52f), cy - 12f * dp, midX + Math.max(120f * dp, cw * 0.52f), cy + 11f * dp);
             p.setStyle(Paint.Style.FILL); p.setColor(0xEC121E30); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(engine.respSeat == 0 ? CORAL : 0x99D49A38); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
             p.setStyle(Paint.Style.FILL); p.setColor(engine.respSeat == 0 ? 0xFFFFB9AA : CARD_IVORY);
             p.setTypeface(UiUtil.sansBold()); p.setTextAlign(Paint.Align.CENTER);
+            if (p.measureText(cap) > cr.width() - 12f * dp) p.setTextSize(p.getTextSize() * (cr.width() - 12f * dp) / p.measureText(cap));
             c.drawText(cap, midX, cr.centerY() + 3.5f * dp, p);
         }
 
-        if (waiting) {
+        convertBtn.setEmpty();
+        if (engine.phase == CardEngine.Phase.DISCARD) {
+            boolean ready = engine.discards.size() == engine.discardCount();
+            drawDarkBtn(c, btnPlay, "推荐弃牌", CYAN, CARD_IVORY, dp, 11f * dp);
+            drawDarkBtn(c, btnEnd, "确认弃置", ready ? BRASS : 0xFF222F42, ready ? 0xFF101724 : 0xFF8D9DB0, dp, 11f * dp);
+        } else if (waiting) {
             UiUtil.drawButton(c, btnPass, "放弃", CORAL, CARD_IVORY, 2f * dp, 2.5f * dp, 0f, p, 12f * dp);
             UiUtil.drawButton(c, btnEnd, "打出所选", selectedCard != null ? EMERALD : 0xFF222F42, selectedCard != null ? 0xFF0D1624 : 0xFF8D9DB0, 2f * dp, 2.5f * dp, 0f, p, 11.5f * dp);
         } else if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) {
-            boolean okQ = selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode && isCardHighlighted(selectedCard);
-            UiUtil.drawButton(c, btnPlay, "出牌", okQ ? CORAL : 0xFF222F42, okQ ? CARD_IVORY : 0xFF8D9DB0, 2f * dp, 2.5f * dp, 0f, p, 12.5f * dp);
+            if (!skillMode && canConvert(selectedCard)) {
+                convertBtn.set(btnPlay); convertBtn.offset(0, -44f * dp);
+                drawDarkBtn(c, convertBtn, convert ? "恢复原牌" : "转为主炮", BRASS, 0xFF101724, dp, 11f * dp);
+            }
+            boolean okQ = !convert && selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode && isCardHighlighted(selectedCard);
+            UiUtil.drawButton(c, btnPlay, selectedCard != null && (skillMode || convert || engine.needsTarget(selectedCard)) ? "点选目标" : "出牌", okQ ? CORAL : 0xFF222F42, okQ ? CARD_IVORY : 0xFF8D9DB0, 2f * dp, 2.5f * dp, 0f, p, 12.5f * dp);
             UiUtil.drawButton(c, btnEnd, "结束回合", BRASS, 0xFF121A28, 2f * dp, 2.5f * dp, 0f, p, 11.5f * dp);
         }
 
@@ -1297,7 +1358,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         // 可选目标环绕星轨准星
         if (isTargetableNow(seat)) {
             float pulse = 1f + 0.08f * (float) Math.sin(animTime * 7f);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * dp); p.setColor(0xDDFF927D);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * dp); p.setColor(hover == seat ? CORAL : EMERALD);
             p.setPathEffect(new DashPathEffect(new float[]{8f * dp, 6f * dp}, -animTime * 28f * dp));
             c.drawCircle(pos.x, pos.y, sz * 0.56f * pulse, p);
             p.setPathEffect(null);
@@ -1683,7 +1744,9 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             float ly = box.top + 60f * dp;
             for (String ln : lines) { c.drawText("• " + ln, box.left + 18f * dp, ly, p); ly += 24f * dp; }
             p.setTextAlign(Paint.Align.CENTER); p.setColor(BRASS_SOFT); p.setTextSize(10f * dp);
-            c.drawText("点击画面任意处关闭", midX, box.bottom - 14f * dp, p);
+            c.drawText("点击其他区域关闭", midX + 60f * dp, box.bottom - 21f * dp, p);
+            difficultyBtn.set(box.left + 16f * dp, box.bottom - 42f * dp, box.left + 114f * dp, box.bottom - 8f * dp);
+            drawDarkBtn(c, difficultyBtn, "AI · " + difficulties[engine.difficulty] + "  ›", BRASS, 0xFF101724, dp, 11f * dp);
         }
     }
 
@@ -1728,12 +1791,12 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         float sx = ps.shakeT > 0f ? (float) Math.sin(ps.shakeT * 38f) * 5f * dp * ps.shakeT : 0f;
         c.save(); c.translate(sx, 0f);
 
-        int border = isTargetable ? CORAL : (isTurn ? BRASS : 0x7A7488A4);
+        int border = isTargetable ? (hover == ps.seat ? CORAL : EMERALD) : (isTurn ? BRASS : 0x7A7488A4);
         int bg = ps.alive ? 0xEB121E30 : 0xBC0F1521;
         p.setStyle(Paint.Style.FILL); p.setColor(bg); c.drawRoundRect(r, 11f * dp, 11f * dp, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((isTargetable || isTurn ? 2.4f : 1.4f) * dp);
         p.setColor(border); c.drawRoundRect(r, 11f * dp, 11f * dp, p);
-        drawCornerTicks(c, r, isTargetable ? CORAL : (isTurn ? BRASS_SOFT : 0x55D49A38), 6f * dp, 1.3f * dp);
+        drawCornerTicks(c, r, isTargetable ? (hover == ps.seat ? CORAL : EMERALD) : (isTurn ? BRASS_SOFT : 0x55D49A38), 6f * dp, 1.3f * dp);
 
         if (ps.healGlow > 0.05f) {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4f * dp * ps.healGlow); p.setColor(UiUtil.withAlpha(EMERALD, (int) (185 * ps.healGlow)));
@@ -1756,10 +1819,11 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (ps.seat != 0 && ps.alive) {
             int dVal = engine.distance(0, ps.seat);
             RectF dr = new RectF(r.right - 32f * dp, r.top + 7f * dp, r.right - 6f * dp, r.top + 21f * dp);
-            p.setStyle(Paint.Style.FILL); p.setColor(isTargetable ? 0xE6CF4E3D : 0xD80D1624); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f * dp); p.setColor(isTargetable ? 0xFFFFB3A3 : 0x7AD49A38); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(isTargetable ? 0xFF28765E : 0xD80D1624); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f * dp); p.setColor(isTargetable ? EMERALD : 0x7AD49A38); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
             p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setColor(isTargetable ? CARD_IVORY : BRASS_SOFT); p.setTextSize(8.8f * dp);
             c.drawText("距" + dVal, dr.centerX(), dr.centerY() + 3f * dp, p);
+            if (selectedCard != null && ps.armor != null) UiUtil.drawSeal(c, r.right - 15f*dp, r.bottom-13f*dp, 15f*dp, "甲", BRASS, true, p);
         }
         if (!ps.judges.isEmpty() && ps.alive) UiUtil.drawSeal(c, r.right - 15f * dp, r.top + 34f * dp, 15f * dp, "禁", BRASS, true, p);
         if (ps.drunk && ps.alive) UiUtil.drawSeal(c, r.right - (!ps.judges.isEmpty() ? 33f : 15f) * dp, r.top + 34f * dp, 15f * dp, "蓄", AMBER, true, p);
@@ -1844,6 +1908,26 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         return null;
     }
 
+    private boolean canConvert(CardInst c) {
+        return c != null && "chifeng".equals(engine.players[0].general.id) && !c.suit.isBlack
+            && !"sha".equals(c.def.id) && !"dodge".equals(c.def.id);
+    }
+
+    private void explain(int s) {
+        PlayerState me = engine.players[0];
+        hint = "该目标不符合出牌条件";
+        if (s > 0 && engine.players[s].alive && !skillMode) {
+            if (convert || "sha".equals(selectedCard.def.id) || "dodge".equals(selectedCard.def.id)) {
+                int d = engine.distance(0, s);
+                hint = !engine.canUseCardAsSha(me, selectedCard) ? "护盾只能用于防御" :
+                    d > me.attackRange() ? "射程 " + me.attackRange() + " · 目标距离 " + d : "主炮次数已用完，可使用速射令";
+            } else if ("snatch".equals(selectedCard.def.id)) hint = "掠夺需要距离 1 且目标有牌";
+            else if (!engine.needsTarget(selectedCard)) hint = "此牌无需目标，请点出牌";
+        }
+        hintUntil = animTime + 2.5f;
+        audio.invalid();
+    }
+
     private boolean isTargetableNow(int seat) {
         PlayerState me = engine.players[0];
         if (!engine.players[seat].alive) return false;
@@ -1855,7 +1939,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             if ("suwen".equals(gid)) return selectedCard != null && !selectedCard.suit.isBlack && engine.players[seat].hp < engine.players[seat].maxHp;
             return false;
         }
-        return selectedCard != null && engine.isValidTarget(me, selectedCard, seat);
+        return selectedCard != null && (convert ? engine.canSha(me, seat) : engine.needsTarget(selectedCard) && engine.isValidTarget(me, selectedCard, seat));
     }
 
     private boolean hitSeatOrShip(int s, float x, float y) {
@@ -1875,22 +1959,45 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             }
             return true;
         }
-        if (e.getAction() == MotionEvent.ACTION_DOWN) { downY = y; return true; }
+        if (e.getAction() == MotionEvent.ACTION_DOWN) {
+            downY = y; hover = -1; hintUntil = 0;
+            pressed = !showRules && inspectSeat < 0 ? hitHand(x, y) : null;
+            return true;
+        }
+        if (e.getAction() == MotionEvent.ACTION_CANCEL) { pressed = null; hover = -1; return true; }
+        if (e.getAction() == MotionEvent.ACTION_MOVE && pressed != null && downY - y > 12f * dp() && engine.phase == CardEngine.Phase.PLAY) {
+            if (selectedCard != pressed) convert = false;
+            selectedCard = pressed; hover = -1;
+            for (int s = 0; s < 4; s++) if (hitSeatOrShip(s, x, y)) hover = s;
+        }
         if (e.getAction() != MotionEvent.ACTION_UP) return true;
+        CardInst origin = pressed; pressed = null; hover = -1;
+        if (origin != null && !engine.players[0].hand.contains(origin)) return true;
+        if (origin != null && e.getEventTime() - e.getDownTime() >= 450 && Math.abs(y - downY) < 12f * dp()) {
+            hint = "【" + origin.def.name + "】" + origin.def.shortRule; hintUntil = animTime + 4f;
+            if (engine.phase == CardEngine.Phase.PLAY) { selectedCard = origin; convert = false; }
+            return true;
+        }
 
-        if (showRules) { showRules = false; audio.select(); return true; }
+        if (showRules) { if (difficultyBtn.contains(x, y)) { engine.difficulty = (engine.difficulty + 1) % 4; return true; } showRules = false; audio.select(); return true; }
         if (inspectSeat >= 0) { inspectSeat = -1; audio.select(); return true; }
 
         if (btnBack.contains(x, y)) { audio.select(); haptics.tap(); onBack.run(); return true; }
         if (btnReset.contains(x, y)) { audio.select(); haptics.tap(); startNewMatch(); return true; }
-        if (btnSpeed.contains(x, y)) { fastSpeed = !fastSpeed; audio.select(); haptics.tap(); return true; }
+        if (btnSpeed.contains(x, y)) { speedIndex = (speedIndex + 1) % speeds.length; fastSpeed = speedIndex > 0; audio.select(); haptics.tap(); return true; }
         if (btnLog.contains(x, y)) { showLog = !showLog; audio.select(); haptics.tap(); return true; }
         if (btnRules.contains(x, y)) { showRules = !showRules; showLog = false; audio.select(); haptics.tap(); return true; }
 
+        if (engine.phase == CardEngine.Phase.DISCARD) {
+            if (btnPlay.contains(x, y)) engine.chooseDiscard(null);
+            else if (btnEnd.contains(x, y)) engine.confirmDiscard();
+            else if (origin != null) engine.chooseDiscard(origin);
+            return true;
+        }
         if (engine.isWaitingHumanResponse()) {
             if (btnPass.contains(x, y)) { audio.select(); selectedCard = null; engine.humanRespond(null); drainEngineFx(); return true; }
             if (btnEnd.contains(x, y) && selectedCard != null) { CardInst c = selectedCard; selectedCard = null; engine.humanRespond(c); drainEngineFx(); return true; }
-            CardInst hit = hitHand(x, y);
+            CardInst hit = origin != null ? origin : hitHand(x, y);
             if (hit != null && isCardHighlighted(hit)) {
                 if (selectedCard == hit || (downY - y) > 32f * dp()) { selectedCard = null; engine.humanRespond(hit); drainEngineFx(); }
                 else { selectedCard = hit; audio.select(); haptics.tap(); }
@@ -1902,7 +2009,9 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             for (int s = 0; s < 4; s++) if (hitSeatOrShip(s, x, y)) { inspectSeat = s; audio.select(); return true; }
             return true;
         }
+        if (convertBtn.contains(x, y) && canConvert(selectedCard)) { convert = !convert; return true; }
         if (btnEnd.contains(x, y)) {
+            convert = false;
             audio.select(); haptics.tap(); selectedCard = null; skillMode = false;
             engine.humanEndPlay(); drainEngineFx(); aiTimer = 0.65f; return true;
         }
@@ -1910,10 +2019,10 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (act != null && btnSkill.contains(x, y) && !engine.players[0].skillUsed) {
             if ("jiangheng".equals(engine.players[0].general.id)) {
                 engine.tryHumanSkill(0, null); drainEngineFx(); selectedCard = null; skillMode = false;
-            } else { skillMode = !skillMode; audio.select(); haptics.tap(); }
+            } else { convert = false; skillMode = !skillMode; audio.select(); haptics.tap(); }
             return true;
         }
-        if (btnPlay.contains(x, y) && selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode) {
+        if (!convert && btnPlay.contains(x, y) && selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode) {
             if (engine.humanPlayCard(selectedCard, -1)) { selectedCard = null; drainEngineFx(); }
             else { audio.invalid(); haptics.invalid(); }
             return true;
@@ -1925,20 +2034,23 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
                     else { audio.invalid(); haptics.invalid(); }
                     return true;
                 }
-                if (selectedCard != null && engine.isValidTarget(engine.players[0], selectedCard, s)) {
+                if (selectedCard != null && isTargetableNow(s)) {
                     CardInst c = selectedCard; selectedCard = null;
-                    engine.humanPlayCard(c, s); drainEngineFx(); return true;
+                    if (convert) engine.humanConvert(c, s); else engine.humanPlayCard(c, s);
+                    convert = false; drainEngineFx(); return true;
                 }
+                if (selectedCard != null && (origin == null || engine.needsTarget(selectedCard) || convert)) { explain(s); return true; }
                 if (selectedCard == null && !skillMode) { inspectSeat = s; audio.select(); return true; }
             }
         }
-        CardInst hit = hitHand(x, y);
+        CardInst hit = origin != null ? origin : hitHand(x, y);
         if (hit != null) {
+            convert = false;
             if ((hit == selectedCard || (downY - y) > 36f * dp()) && !engine.needsTarget(hit) && !skillMode) {
                 if (engine.humanPlayCard(hit, -1)) { selectedCard = null; drainEngineFx(); }
                 else { audio.invalid(); haptics.invalid(); }
             } else { selectedCard = (selectedCard == hit ? null : hit); audio.select(); haptics.tap(); }
-        } else selectedCard = null;
+        } else { selectedCard = null; convert = false; }
         return true;
     }
 

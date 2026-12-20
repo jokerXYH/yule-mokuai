@@ -28,6 +28,8 @@ public class LobbyActivity extends AppCompatActivity {
             Intent intent;
             if ("card".equals(target)) {
                 intent = new Intent(this, CardGameActivity.class);
+            } else if ("runner".equals(target)) {
+                intent = new Intent(this, GateActivity.class);
             } else if ("gems".equals(target)) {
                 intent = new Intent(this, GemsActivity.class);
             } else {

@@ -5,6 +5,7 @@ window.AppNav = (() => {
     lobby: document.getElementById("view-lobby"),
     gems: document.getElementById("view-gems"),
     color: document.getElementById("view-color"),
+    runner: document.getElementById("view-runner"),
     card: document.getElementById("view-card"),
   };
   let cur = "lobby";
@@ -39,6 +40,7 @@ window.AppNav = (() => {
   function show(target) {
     if (cur === "gems") GemsModule.stop();
     if (cur === "color") ColorBlocksModule.stop();
+    if (cur === "runner") GateRun.stop();
     if (cur === "card") CardGameModule.stop?.();
     Object.values(views).forEach((el) => { el.hidden = true; });
     views[target].hidden = false;
@@ -47,10 +49,12 @@ window.AppNav = (() => {
     refreshStats();
     if (target === "gems") GemsModule.start();
     if (target === "color") ColorBlocksModule.start();
+    if (target === "runner") GateRun.start();
     if (target === "card") CardGameModule.start?.();
   }
 
   document.addEventListener("pointerdown", () => GameAudio.unlock(), { once: true });
+  document.getElementById("open-runner").onclick = () => show("runner");
   document.getElementById("open-card").onclick = () => { GameAudio.stamp(); show("card"); };
   document.getElementById("open-gems").onclick = () => { GameAudio.select(); show("gems"); };
   document.getElementById("open-color").onclick = () => { GameAudio.select(); show("color"); };
@@ -80,5 +84,6 @@ window.AppNav = (() => {
     document.getElementById("card-title-lobby").textContent = window.CardData.title;
   }
 
+  if (location.hash === "#runner") show("runner");
   return { home: () => show("lobby"), show, openModal, refreshStats };
 })();

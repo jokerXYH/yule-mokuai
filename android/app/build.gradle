@@ -16,6 +16,7 @@ def hasReleaseSigning = releaseStoreFilePath && new File(releaseStoreFilePath).e
 android {
     namespace 'com.yulemokuai.game'
     compileSdk 34
+    sourceSets.main.assets.srcDir '../../web/runner'
 
     defaultConfig {
         applicationId "com.yulemokuai.game"

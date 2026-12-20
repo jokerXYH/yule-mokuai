@@ -43,6 +43,8 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
 
+        <activity android:name=".GateActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:screenOrientation="fullUser" />
+
         <provider
             android:name=".UpdateProvider"
             android:authorities="${applicationId}.update"

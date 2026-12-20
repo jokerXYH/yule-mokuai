@@ -63,7 +63,7 @@ public final class CardAi {
         if (me.role == Role.LORD) {
             if (aliveCount(players) == 2) return 4f;
             if (guess < -0.2f) return 2.0f + (-guess) + lowHpBonus;
-            if (guess > 0.5f) return -2.0f - guess;
+            if (guess > 0.5f) return -0.1f;
             return 0.4f + (target.hand.size() > me.hand.size() ? 0.3f : 0f);
         }
         if (me.role == Role.LOYAL) {
@@ -74,7 +74,7 @@ public final class CardAi {
         if (me.role == Role.REBEL) {
             if (target.role == Role.LORD) return 3.2f + lowHpBonus * 1.4f;
             if (guess > 0.4f) return 1.5f + guess + lowHpBonus;
-            return -0.2f + (target.equipCount() >= 2 ? 0.5f : 0f);
+            return guess < -0.4f ? -1.6f : -0.2f;
         }
         // 内奸：控场优先，人数>=3 时打强削弱并保主公不崩，只剩主公单挑时全力输出
         int aliveCount = 0;
@@ -85,15 +85,20 @@ public final class CardAi {
         }
         if (aliveCount <= 2) return target.role == Role.LORD ? 4.0f + lowHpBonus : 2.0f;
         if (target.role == Role.LORD) {
-            return (lord != null && lord.hp >= 4 && guess < 0.2f) ? 2.5f : -2.6f;
+            return lord != null && lord.hp >= 4 && lord.hp > me.hp + 1 && aliveCount == 3 ? 1.2f : -2.6f;
         }
         float threat = target.hp * 0.4f + target.hand.size() * 0.32f + target.equipCount() * 0.35f;
         return 1.0f + threat + lowHpBonus * 1.9f;
     }
 
     /** 是否值得为 target 出【无懈可击】抵消一次负面锦囊 */
-    public static boolean shouldNullifyNegative(PlayerState[] players, PlayerState me, PlayerState target) {
-        if (me.seat == target.seat) return true;
+    public static boolean shouldNullifyNegative(PlayerState[] players, PlayerState me, PlayerState target, CardInst trick) {
+        if (me.seat == target.seat) {
+            String id = trick.def.id;
+            if (me.hp > 1 && ("arrows".equals(id) || "fire".equals(id)) && countById(me.hand, "dodge") > 0) return false;
+            if (me.hp > 1 && "barbarian".equals(id) && countById(me.hand, "sha") > 0) return false;
+            return true;
+        }
         float h = hostility(players, me, target);
         return h < -1.0f && (target.hp <= 2 || target.role == Role.LORD);
     }

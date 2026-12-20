@@ -64,6 +64,7 @@
       </button>
     </div>
 
+    <button id="open-runner"><strong>跃门突击</strong> 定点防守 · 穿门增弹　›</button>
     <footer class="lobby-foot" id="lobby-foot">已战卡牌 0 局 · 消消闯关 第 1 关</footer>
   </section>
 
@@ -118,6 +119,10 @@
   </section>
 
   <!-- 四人横屏策略卡牌 -->
+  <section id="view-runner" hidden>
+    <canvas id="gate-gl"></canvas>
+    <canvas id="gate-hud" aria-label="跃门突击，按住左右滑动瞄准数字门"></canvas>
+  </section>
   <section id="view-card" class="view card-view" hidden>
     <div class="card-stage">
       <canvas id="card-canvas" width="1280" height="720"></canvas>
@@ -147,6 +152,7 @@
   <script src="pixi_vfx.js"></script>
   <script src="card_fx.js"></script>
   <script src="card_game.js"></script>
+  <script src="gate_run.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

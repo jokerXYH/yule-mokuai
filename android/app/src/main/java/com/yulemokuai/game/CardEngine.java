@@ -22,7 +22,7 @@ import java.util.Random;
  */
 public class CardEngine {
     public enum Phase {
-        TURN_START, DRAW, PLAY, DISCARD, AI_WAIT, NEED_DODGE, NEED_SHA, NEED_PEACH, NEED_NULLIFY, GAME_OVER
+        TURN_START, DRAW, PLAY, RESOLVING, DISCARD, AI_WAIT, NEED_DODGE, NEED_SHA, NEED_PEACH, NEED_NULLIFY, GAME_OVER
     }
 
     public final Random rng;
@@ -50,6 +50,8 @@ public class CardEngine {
 
     private final Deque<Runnable> pendingSteps = new ArrayDeque<>();
     private final boolean instantHeadless;
+    public final List<CardInst> discards = new ArrayList<>();
+    public final Deque<String> trace = new ArrayDeque<>();
     private int safetyTicks = 0;
 
     public CardEngine(long seed, boolean instantHeadless) {
@@ -69,6 +71,7 @@ public class CardEngine {
         logs.clear();
         fxQueue.clear();
         pendingSteps.clear();
+        trace.clear(); discards.clear();
         gameOver = false;
         winnerText = "";
         winningTeam = null;
@@ -106,7 +109,13 @@ public class CardEngine {
         return (p.isHuman ? "你·" : "") + p.general.name;
     }
 
+    private void record(String action) {
+        if (trace.size() >= 48) trace.removeFirst();
+        trace.addLast(roundCount + "/" + turnSeat + " " + phase + " q=" + pendingSteps.size() + " " + action);
+    }
+
     public void log(String msg) {
+        record(msg);
         logs.add(msg);
         if (logs.size() > 28) logs.remove(0);
     }
@@ -182,7 +191,7 @@ public class CardEngine {
         PlayerState t = players[targetSeat];
         if (!t.alive) return false;
         String id = c.def.id;
-        if (canUseCardAsSha(me, c) && !"peach".equals(id) && !"dodge".equals(id) && !needsTargetNonSha(id)) {
+        if (canUseCardAsSha(me, c) && !"peach".equals(id) && !needsTargetNonSha(id)) {
             return canSha(me, targetSeat);
         }
         switch (id) {
@@ -287,9 +296,7 @@ public class CardEngine {
         }
 
         if (skipPlay) {
-            phase = Phase.DISCARD;
-            autoDiscardExcess(me);
-            finishTurn();
+            requestEnd(me);
             return;
         }
         phase = me.isHuman ? Phase.PLAY : Phase.AI_WAIT;
@@ -307,7 +314,9 @@ public class CardEngine {
     }
 
     public boolean step() {
-        if (gameOver) return false;
+        if (gameOver || isWaitingHumanResponse() || phase == Phase.DISCARD) return false;
+        if (pendingSteps.isEmpty() && players[turnSeat].isHuman && phase == Phase.PLAY) return false;
+        record("step");
         if (++safetyTicks > 3500) { forceFinishDraw(); return false; }
 
         if (!pendingSteps.isEmpty() && !isWaitingHumanResponse()) {
@@ -316,7 +325,8 @@ public class CardEngine {
             checkGameOver();
             return true;
         }
-        if (phase == Phase.AI_WAIT) {
+        restorePhaseAfterAction(players[turnSeat]);
+        if (phase == Phase.AI_WAIT && !gameOver) {
             runAiOneAction(players[turnSeat]);
             checkGameOver();
             return true;
@@ -326,8 +336,51 @@ public class CardEngine {
 
     public void humanEndPlay() {
         if (phase != Phase.PLAY || !players[turnSeat].isHuman) return;
-        autoDiscardExcess(players[turnSeat]);
+        requestEnd(players[turnSeat]);
+    }
+
+    private void requestEnd(PlayerState p) {
+        if (p.isHuman && p.hand.size() > p.handLimit()) {
+            phase = Phase.DISCARD;
+            discards.clear();
+            record("discard");
+            return;
+        }
+        autoDiscardExcess(p);
         finishTurn();
+    }
+
+    public int discardCount() {
+        return Math.max(0, players[turnSeat].hand.size() - players[turnSeat].handLimit());
+    }
+
+    public void chooseDiscard(CardInst c) {
+        if (phase != Phase.DISCARD) return;
+        List<CardInst> hand = players[turnSeat].hand;
+        if (c == null) {
+            discards.clear();
+            List<CardInst> pool = new ArrayList<>(hand);
+            while (discards.size() < discardCount()) {
+                CardInst worst = CardAi.chooseWorstDiscard(players[turnSeat], pool);
+                pool.remove(worst);
+                discards.add(worst);
+            }
+        } else if (hand.contains(c) && !discards.remove(c) && discards.size() < discardCount()) discards.add(c);
+    }
+
+    public void confirmDiscard() {
+        if (phase != Phase.DISCARD || discards.size() != discardCount()) return;
+        for (CardInst c : discards) discardCard(players[turnSeat], c);
+        discards.clear();
+        finishTurn();
+    }
+
+    public int remainingSteps() { return pendingSteps.size(); }
+
+    public void recover() {
+        if (gameOver || isWaitingHumanResponse() || phase == Phase.DISCARD) return;
+        record("recover");
+        restorePhaseAfterAction(players[turnSeat]);
     }
 
     public boolean tryHumanSkill(int targetSeat, CardInst handCard) {
@@ -387,10 +440,22 @@ public class CardEngine {
         return false;
     }
 
+    public boolean humanConvert(CardInst c, int seat) {
+        PlayerState me = players[turnSeat];
+        if (phase != Phase.PLAY || !me.isHuman || !me.hand.contains(c) || !canUseCardAsSha(me, c)
+                || seat < 0 || seat >= players.length || !canSha(me, seat)) return false;
+        useSha(me, seat, c);
+        return true;
+    }
+
     public boolean humanPlayCard(CardInst c, int targetSeat) {
         PlayerState me = players[turnSeat];
         if (!me.isHuman || phase != Phase.PLAY || !me.hand.contains(c)) return false;
 
+        return playCard(me, c, targetSeat);
+    }
+
+    private boolean playCard(PlayerState me, CardInst c, int targetSeat) {
         if (c.def.kind == CardKind.EQUIP) { equipCard(me, c); return true; }
         if (!"sha".equals(c.def.id) && !"peach".equals(c.def.id) && !"wine".equals(c.def.id)
             && c.def.kind == CardKind.BASIC && canUseCardAsSha(me, c)) {
@@ -460,15 +525,17 @@ public class CardEngine {
     }
 
     public void humanRespond(CardInst chosen) {
-        if (respSeat < 0 || !players[respSeat].isHuman) return;
+        if (gameOver || !isWaitingHumanResponse() || respSeat < 0 || !players[respSeat].isHuman) return;
+        if (chosen != null && !players[respSeat].hand.contains(chosen)) return;
+        record(chosen == null ? "pass" : chosen.def.name);
         PlayerState me = players[respSeat];
         Phase p = phase;
         if (chosen == null) {
             Runnable fail = onRespFail;
             clearResponse();
-            phase = Phase.AI_WAIT;
+            phase = Phase.RESOLVING;
             if (fail != null) fail.run();
-            checkGameOver();
+            if (!checkGameOver() && phase == Phase.RESOLVING) restorePhaseAfterAction(players[turnSeat]);
             return;
         }
         if (p == Phase.NEED_DODGE && canUseCardAsDodge(me, chosen)) {
@@ -482,7 +549,7 @@ public class CardEngine {
             if (respNeedCount <= 0) {
                 Runnable ok = onRespSuccess;
                 clearResponse();
-                phase = Phase.AI_WAIT;
+                phase = Phase.RESOLVING;
                 if (ok != null) ok.run();
             } else respPrompt = "铁岳重炮：需再出 1 张【护盾】";
         } else if (p == Phase.NEED_SHA && canUseCardAsSha(me, chosen)) {
@@ -492,14 +559,14 @@ public class CardEngine {
             if (respNeedCount <= 0) {
                 Runnable ok = onRespSuccess;
                 clearResponse();
-                phase = Phase.AI_WAIT;
+                phase = Phase.RESOLVING;
                 if (ok != null) ok.run();
             } else respPrompt = "需再出 1 张【主炮】响应";
         } else if (p == Phase.NEED_PEACH && canUseCardAsPeach(me, chosen, true)) {
             discardCard(me, chosen);
             Runnable ok = onRespSuccess;
             clearResponse();
-            phase = Phase.AI_WAIT;
+            phase = Phase.RESOLVING;
             if (ok != null) ok.run();
         } else if (p == Phase.NEED_NULLIFY && canUseCardAsNullify(chosen)) {
             discardCard(me, chosen);
@@ -507,10 +574,10 @@ public class CardEngine {
             log(seatTag(me.seat) + " 打出【反制】截断了【" + (respCard != null ? respCard.def.name : "战术") + "】。");
             Runnable ok = onRespSuccess;
             clearResponse();
-            phase = Phase.AI_WAIT;
+            phase = Phase.RESOLVING;
             if (ok != null) ok.run();
         }
-        checkGameOver();
+        if (!checkGameOver() && phase == Phase.RESOLVING) restorePhaseAfterAction(players[turnSeat]);
     }
 
     private void equipCard(PlayerState me, CardInst c) {
@@ -577,14 +644,23 @@ public class CardEngine {
                     log(seatTag(me.seat) + " 【重炮破甲】命中摸 1 牌。");
                 }
                 applyDamage(me.seat, targetSeat, dmg, card);
-                if (!gameOver && target.alive && me.weapon != null && "iceblade".equals(me.weapon.def.id) && !target.hand.isEmpty()) {
-                    CardInst drop = target.hand.get(rng.nextInt(target.hand.size()));
-                    discardCard(target, drop);
-                    emit(FxEvent.Type.TETHER_PULL, targetSeat, -1, drop, "电磁震落", 0xFF367696);
-                    log(seatTag(me.seat) + " 【电磁炮】额外震落 " + seatTag(targetSeat) + " 1 张牌。");
+                if (!gameOver && target.alive && me.weapon != null && "iceblade".equals(me.weapon.def.id)) {
+                    if (phase == Phase.NEED_PEACH) pendingSteps.addFirst(() -> {
+                        disarm(me, target);
+                        restorePhaseAfterAction(me);
+                    });
+                    else disarm(me, target);
                 }
                 restorePhaseAfterAction(me);
             });
+    }
+
+    private void disarm(PlayerState me, PlayerState target) {
+        if (!target.alive || target.hand.isEmpty()) return;
+        CardInst drop = target.hand.get(rng.nextInt(target.hand.size()));
+        discardCard(target, drop);
+        emit(FxEvent.Type.TETHER_PULL, target.seat, -1, drop, "电磁震落", 0xFF367696);
+        log(seatTag(me.seat) + " 【电磁炮】额外震落 " + seatTag(target.seat) + " 1 张牌。");
     }
 
     private void resolveNegNullify(PlayerState actor, PlayerState target, CardInst trick, Runnable onProceed, Runnable onBlocked) {
@@ -592,14 +668,17 @@ public class CardEngine {
             if (onBlocked != null) onBlocked.run();
             return;
         }
-        if (target.isHuman && target.alive && actor.seat != target.seat && findNullify(target) != null && !instantHeadless) {
+        if (players[0].isHuman && players[0].alive && !actor.isHuman && findNullify(players[0]) != null) {
             phase = Phase.NEED_NULLIFY;
-            respSeat = target.seat;
+            respSeat = 0;
             respSource = actor.seat;
             respNeedCount = 1;
             respCard = trick;
-            respPrompt = seatTag(actor.seat) + " 使用【" + trick.def.name + "】，是否出【反制】抵消？";
-            onRespSuccess = onBlocked;
+            respPrompt = seatTag(actor.seat) + " → " + seatTag(target.seat) + "【" + trick.def.name + "】是否反制？";
+            onRespSuccess = () -> {
+                CardAi.observeAction(players, 0, target.seat, 1);
+                onBlocked.run();
+            };
             onRespFail = onProceed;
             return;
         }
@@ -650,17 +729,7 @@ public class CardEngine {
             } else if ("duel".equals(id)) {
                 emit(FxEvent.Type.DUEL_CLASH, me.seat, targetSeat, card, "对射交火", 0xFFC24436);
                 log(seatTag(me.seat) + " 向 " + seatTag(targetSeat) + " 发起【对射】。");
-                askForSha(target, me.seat, 1, card,
-                    () -> {
-                        CardInst back = findCardForSha(me);
-                        if (back != null) {
-                            discardCard(me, back);
-                            emit(FxEvent.Type.LASER_BEAM, me.seat, targetSeat, back, "再次开火", 0xFFC24436);
-                            applyDamage(me.seat, targetSeat, 1, card);
-                        } else applyDamage(targetSeat, me.seat, 1, card);
-                        restorePhaseAfterAction(me);
-                    },
-                    () -> { applyDamage(me.seat, targetSeat, 1, card); restorePhaseAfterAction(me); });
+                duel(me, me, target, card);
             } else if ("fire".equals(id)) {
                 // 追踪弹：无视距离发射制导导弹，目标需出【护盾】（光镜甲仍有效）否则受 1 伤
                 emit(FxEvent.Type.MISSILE_ARC, me.seat, targetSeat, card, "追踪导弹", 0xFFCF6230);
@@ -686,7 +755,15 @@ public class CardEngine {
         }, () -> restorePhaseAfterAction(me));
     }
 
+    private void duel(PlayerState actor, PlayerState source, PlayerState target, CardInst card) {
+        askForSha(target, source.seat, 1, card, () -> duel(actor, target, source, card), () -> {
+            applyDamage(source.seat, target.seat, 1, card);
+            restorePhaseAfterAction(actor);
+        });
+    }
+
     private void useAoe(PlayerState me, CardInst card) {
+        phase = Phase.RESOLVING;
         boolean isArrows = "arrows".equals(card.def.id);
         discardCard(me, card);
         emit(isArrows ? FxEvent.Type.METEOR_RAIN : FxEvent.Type.GRAVITY_WAVE, me.seat, -1, card,
@@ -705,15 +782,19 @@ public class CardEngine {
             });
         }
         pendingSteps.add(() -> restorePhaseAfterAction(me));
-        if (instantHeadless) {
-            while (!pendingSteps.isEmpty() && !gameOver) pendingSteps.poll().run();
-        }
     }
 
     private void askForDodge(PlayerState target, int src, int count, CardInst card, Runnable ok, Runnable fail) {
-        if (target.isHuman && findCardForDodge(target) != null) {
+        if (target.isHuman) {
+            int available = 0;
+            for (CardInst c : target.hand) if (canUseCardAsDodge(target, c)) available++;
+            if (available < count) {
+                log("护盾不足（" + available + "/" + count + "），未消耗护盾");
+                fail.run();
+                return;
+            }
             phase = Phase.NEED_DODGE; respSeat = target.seat; respSource = src; respNeedCount = count; respCard = card;
-            respPrompt = count > 1 ? "铁岳重炮：请出 " + count + " 张【护盾】" : "来袭警报：请打出【护盾】抵消";
+            respPrompt = count > 1 ? "铁岳重炮：需 " + count + " 张护盾 · 可用 " + available : "来袭警报：请打出【护盾】抵消";
             onRespSuccess = ok; onRespFail = fail;
             return;
         }
@@ -796,7 +877,7 @@ public class CardEngine {
         for (PlayerState ps : players) {
             if (!ps.alive || ps.isHuman) continue;
             CardInst nu = findNullify(ps);
-            if (nu != null && CardAi.shouldNullifyNegative(players, ps, target)) {
+            if (nu != null && CardAi.shouldNullifyNegative(players, ps, target, trick)) {
                 discardCard(ps, nu);
                 emit(FxEvent.Type.NULLIFY_BREAK, ps.seat, target.seat, nu, "反制截断", 0xFF367696);
                 log(seatTag(ps.seat) + " 打出【反制】截断【" + trick.def.name + "】。");
@@ -972,11 +1053,11 @@ public class CardEngine {
     }
 
     private void restorePhaseAfterAction(PlayerState actor) {
-        if (gameOver) return;
+        if (gameOver || isWaitingHumanResponse() || phase == Phase.DISCARD) return;
+        if (!pendingSteps.isEmpty()) { phase = Phase.RESOLVING; return; }
+        if (actor.seat != turnSeat) actor = players[turnSeat];
         if (!actor.alive) { finishTurn(); return; }
-        if (!isWaitingHumanResponse()) {
-            phase = actor.isHuman ? Phase.PLAY : Phase.AI_WAIT;
-        }
+        phase = actor.isHuman ? Phase.PLAY : Phase.AI_WAIT;
     }
 
     private void autoDiscardExcess(PlayerState p) {
@@ -999,21 +1080,101 @@ public class CardEngine {
         beginTurn(next);
     }
 
-    private void runAiOneAction(PlayerState me) {
-        if (!me.alive) { finishTurn(); return; }
+    public int difficulty = 1;
 
-        if (me.hp < me.maxHp) {
-            for (CardInst c : new ArrayList<>(me.hand)) {
-                if ("peach".equals(c.def.id)) {
-                    discardCard(me, c);
-                    me.hp++;
-                    emit(FxEvent.Type.HEAL_BLOOM, me.seat, me.seat, c, "+1 耐久", 0xFF3A8A68);
-                    log(seatTag(me.seat) + " 用【修复】回 1 耐久。");
-                    return;
+    private final class Move {
+        float score;
+        CardInst card;
+        int seat;
+        boolean cannon;
+
+        void offer(float value, CardInst c, int target, boolean shot) {
+            if (difficulty == 0) value += rng.nextInt(55) - 27;
+            if (value <= score) return;
+            score = value; card = c; seat = target; cannon = shot;
+        }
+    }
+
+    private Move chooseMove(PlayerState me) {
+        Move best = new Move();
+        int shots = 0, shields = 0;
+        CardInst wine = null;
+        for (CardInst c : me.hand) {
+            if (canUseCardAsSha(me, c)) shots++;
+            if (canUseCardAsDodge(me, c)) shields++;
+            if ("wine".equals(c.def.id)) wine = c;
+        }
+        int bonus = roundCount >= 11 ? 1 : 0;
+        float blast = 0, healing = 0;
+        for (PlayerState t : players) {
+            if (!t.alive) continue;
+            float h = CardAi.hostility(players, me, t);
+            int side = t == me || h < -1 ? -1 : h > 0.2f ? 1 : 0;
+            if (t.hp < t.maxHp) healing -= side * (t.hp <= 1 ? 64 : 30);
+            if (t == me) continue;
+            boolean fatal = t.hp <= 1 + bonus;
+            if (me.role == Role.SPY && t.role == Role.LORD && h < 0 && fatal) blast -= 300;
+            else blast += side * (fatal ? 70 : 28) - (side == 0 ? 12 : 0);
+            if (h <= 0.2f) continue;
+            float priority = Math.min(45, h * 9);
+            if (difficulty >= 2) priority += t.hand.isEmpty() ? 14 : Math.min(10, t.equipCount() * 4);
+            boolean pierce = (me.weapon != null && "qingfeng".equals(me.weapon.def.id))
+                    || ("tieyue".equals(me.general.id) && me.shaUsed == 0);
+            for (CardInst c : me.hand) {
+                String id = c.def.id;
+                if (canUseCardAsSha(me, c) && canSha(me, t.seat)) {
+                    boolean blocked = !pierce && t.armor != null && "renwang".equals(t.armor.def.id) && c.suit.isBlack;
+                    if (!blocked) {
+                        boolean boost = wine != null && wine != c && !me.drunk && !fatal && (me.hp > 1 || t.hp <= 2 + bonus);
+                        int damage = 1 + bonus + (me.drunk || boost ? 1 : 0);
+                        float v = 32 + priority + (t.hp <= damage ? 80 : 0);
+                        if (!"sha".equals(id)) v -= 12;
+                        if ("peach".equals(id) || (canUseCardAsDodge(me, c) && shields == 1)) v -= me.hp <= 2 ? 80 : 36;
+                        if (difficulty >= 2 && t.armor != null && !pierce) v -= 14;
+                        if (difficulty == 3 && t.hp > damage && shots >= 2 && t.hp <= damage + 1 + bonus
+                                && ("chifeng".equals(me.general.id) || me.extraShaLimit > 0 || (me.weapon != null && "crossbow".equals(me.weapon.def.id)))) v += 24;
+                        best.offer(v, boost ? wine : c, t.seat, !boost);
+                    }
                 }
+                if (!needsTargetNonSha(id) || !isValidTarget(me, c, t.seat)) continue;
+                float v = priority + 25;
+                switch (id) {
+                    case "fire": v += fatal ? 85 : 10; break;
+                    case "duel": v += (fatal ? 59 : 0) + (shots == 0 && !t.hand.isEmpty() ? -68 : 5);
+                        if (difficulty == 3) v += Math.min(22, shots * 8 - t.hand.size() * 3); break;
+                    case "dismantle": case "snatch":
+                        if ("dismantle".equals(id) && !t.judges.isEmpty()) continue;
+                        v += t.armor != null && shots > 0 && canSha(me, t.seat) ? 60 : 10;
+                        if ("snatch".equals(id)) v += 7;
+                        break;
+                    case "indulge": v += Math.min(22, t.hand.size() * 5); break;
+                    case "swap_hand": v -= me.hand.size() <= 2 ? 36 : 15; break;
+                }
+                best.offer(v, c, t.seat, false);
             }
         }
-        if (!me.skillUsed) {
+        for (CardInst c : me.hand) {
+            switch (c.def.id) {
+                case "peach": if (me.hp < me.maxHp) best.offer(me.hp <= 1 ? 144 : 57, c, -1, false); break;
+                case "draw2": best.offer(78, c, -1, false); break;
+                case "scan": best.offer(shots > 1 ? 82 : 46, c, -1, false); break;
+                case "garden": if (healing > 0) best.offer(healing, c, -1, false); break;
+                case "barbarian": case "arrows": if (blast > 0) best.offer(blast, c, -1, false); break;
+            }
+            if (c.def.kind == CardKind.EQUIP && ((c.def.sub == SubType.WEAPON && me.weapon == null)
+                    || (c.def.sub == SubType.ARMOR && me.armor == null)
+                    || (c.def.sub == SubType.HORSE_PLUS && me.horsePlus == null)
+                    || (c.def.sub == SubType.HORSE_MINUS && me.horseMinus == null))) {
+                best.offer(c.def.sub == SubType.WEAPON && shots > 0 ? 87 : 62, c, -1, false);
+            }
+        }
+        return best;
+    }
+
+    private void runAiOneAction(PlayerState me) {
+        if (!me.alive) { finishTurn(); return; }
+        Move move = chooseMove(me);
+        if (move.score < 70 && !me.skillUsed) {
             String gid = me.general.id;
             if ("jiangheng".equals(gid) && !me.hand.isEmpty()) {
                 int n = me.hand.size() > 2 ? 2 : Math.min(1, me.hand.size());
@@ -1070,98 +1231,12 @@ public class CardEngine {
                 }
             }
         }
-        for (CardInst c : new ArrayList<>(me.hand)) {
-            if (c.def.kind == CardKind.EQUIP) {
-                if ((c.def.sub == SubType.WEAPON && me.weapon == null)
-                    || (c.def.sub == SubType.ARMOR && me.armor == null)
-                    || (c.def.sub == SubType.HORSE_PLUS && me.horsePlus == null)
-                    || (c.def.sub == SubType.HORSE_MINUS && me.horseMinus == null)) {
-                    equipCard(me, c);
-                    return;
-                }
-            }
+        if (move.card != null) {
+            if (move.cannon) { useSha(me, move.seat, move.card); return; }
+            if (playCard(me, move.card, move.seat)) return;
         }
-        for (CardInst c : new ArrayList<>(me.hand)) {
-            if ("draw2".equals(c.def.id)) {
-                discardCard(me, c);
-                emit(FxEvent.Type.STAMP_SLAM, me.seat, me.seat, c, "补给 +2", 0xFF367696);
-                if (!checkAiNullifyPositive(me, c)) {
-                    drawCards(me.seat, 2, true);
-                    log(seatTag(me.seat) + " 【补给】摸 2 张。");
-                }
-                return;
-            }
-            if ("scan".equals(c.def.id)) {
-                discardCard(me, c);
-                me.extraShaLimit++;
-                drawCards(me.seat, 1, true);
-                emit(FxEvent.Type.SCAN_RING, me.seat, me.seat, c, "速射令", 0xFFC98C2E);
-                log(seatTag(me.seat) + " 【速射令】摸 1 并增 1 发主炮。");
-                return;
-            }
-            if ("garden".equals(c.def.id) && me.hp < me.maxHp) {
-                discardCard(me, c);
-                emit(FxEvent.Type.GARDEN_ARRAY, me.seat, -1, c, "全舰休整", 0xFF3A8A68);
-                log(seatTag(me.seat) + " 触发【全舰休整】。");
-                for (PlayerState t : players) if (t.alive && t.hp < t.maxHp) t.hp++;
-                return;
-            }
-        }
-        int bestTarget = bestEnemy(me, 99);
-        if (bestTarget >= 0 && CardAi.hostility(players, me, players[bestTarget]) > 0.3f) {
-            for (CardInst c : new ArrayList<>(me.hand)) {
-                String id = c.def.id;
-                if (("snatch".equals(id) || "dismantle".equals(id) || "indulge".equals(id) || "duel".equals(id) || "fire".equals(id) || "swap_hand".equals(id))
-                    && isValidTarget(me, c, bestTarget)) {
-                    useSingleTrick(me, bestTarget, c);
-                    return;
-                }
-                if (("barbarian".equals(id) || "arrows".equals(id)) && me.hand.size() >= 2) {
-                    useAoe(me, c);
-                    return;
-                }
-            }
-        }
-        int shaTarget = bestEnemyInRange(me);
-        if (shaTarget >= 0 && CardAi.hostility(players, me, players[shaTarget]) > 0.2f) {
-            CardInst shot = findAttackCard(me);
-            if (shot != null) {
-                if (!me.drunk) {
-                    for (CardInst c : me.hand) {
-                        if ("wine".equals(c.def.id)) {
-                            discardCard(me, c);
-                            me.drunk = true;
-                            emit(FxEvent.Type.OVERLOAD_AURA, me.seat, me.seat, c, "蓄能就绪", 0xFFD49A38);
-                            log(seatTag(me.seat) + " 开启【蓄能】。");
-                            return;
-                        }
-                    }
-                }
-                useSha(me, shaTarget, shot);
-                return;
-            }
-        }
-
         autoDiscardExcess(me);
         finishTurn();
-    }
-
-    private CardInst findAttackCard(PlayerState me) {
-        for (CardInst c : me.hand) if ("sha".equals(c.def.id)) return c;
-        if ("chifeng".equals(me.general.id)) {
-            for (CardInst c : me.hand) {
-                if (!c.suit.isBlack && !"peach".equals(c.def.id) && !"dodge".equals(c.def.id)) return c;
-            }
-        }
-        if ("baisun".equals(me.general.id)) {
-            CardInst first = null;
-            for (CardInst c : me.hand) {
-                if (!"dodge".equals(c.def.id)) continue;
-                if (first != null) return first;
-                first = c;
-            }
-        }
-        return null;
     }
 
     private int bestEnemy(PlayerState me, int maxDist) {
@@ -1175,20 +1250,9 @@ public class CardEngine {
         return best;
     }
 
-    private int bestEnemyInRange(PlayerState me) {
-        int best = -1;
-        float bestH = -999f;
-        for (PlayerState t : players) {
-            if (!t.alive || t.seat == me.seat || !canSha(me, t.seat)) continue;
-            float h = CardAi.hostility(players, me, t);
-            if (h > bestH) { bestH = h; best = t.seat; }
-        }
-        return best;
-    }
-
     private int findSupportTarget(PlayerState me) {
         int best = -1;
-        float lowestH = 999f;
+        float lowestH = 0f;
         for (PlayerState t : players) {
             if (!t.alive || t.seat == me.seat) continue;
             float h = CardAi.hostility(players, me, t);

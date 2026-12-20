@@ -1,0 +1,30 @@
+precision mediump float;
+uniform vec4 uTint;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec3 vColor;
+const vec3 CAM_POS = vec3(0.0, 9.0, 7.7);
+const vec3 SUN_DIR = vec3(-0.37139067, 0.74278135, 0.55708601);
+const vec3 SKY_COL = vec3(0.61960787, 0.87450981, 1.0);
+const vec3 GND_COL = vec3(0.32, 0.44, 0.58);
+const vec3 SUN_COL = vec3(1.05, 0.99, 0.90);
+const vec3 RIM_COL = vec3(0.55, 0.88, 1.0);
+void main() {
+    vec3 n = normalize(vNormal);
+    n = faceforward(n, vWorldPos - CAM_POS, n);
+    vec3 base = mix(vColor, uTint.rgb, uTint.a);
+    vec3 v = normalize(CAM_POS - vWorldPos);
+    float hemi = n.y * 0.5 + 0.5;
+    vec3 ambient = mix(GND_COL, SKY_COL, hemi) * 0.52;
+    float ndotl = max(dot(n, SUN_DIR), 0.0);
+    vec3 diffuse = SUN_COL * (ndotl * 0.78);
+    vec3 h = normalize(SUN_DIR + v);
+    float spec = pow(max(dot(n, h), 0.0), 36.0) * (0.45 + 0.25 * ndotl);
+    float fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.8);
+    vec3 rim = RIM_COL * (fresnel * (0.42 + 0.28 * hemi));
+    vec3 lit = base * (ambient + diffuse) + vec3(spec) + rim * (0.55 + 0.45 * base);
+    float fog = clamp((-20.0 - vWorldPos.z) / 40.0, 0.0, 1.0);
+    fog = fog * fog * (3.0 - 2.0 * fog);
+    vec3 finalCol = mix(lit, SKY_COL, fog);
+    gl_FragColor = vec4(finalCol, 1.0);
+}

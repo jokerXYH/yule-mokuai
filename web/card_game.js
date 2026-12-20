@@ -38,6 +38,8 @@ window.CardGameModule = (() => {
   let selected = null, skillMode = false, showLog = false, showRules = false, fast = false;
   let inspectSeat = -1;
   let rigs = [], ambSmokes = [];
+  const speeds = [1, 1.5, 2, 3];
+  let speedIndex = 0, stalled = 0, pressed = null, downAt = 0, hover = -1, convert = false, hint = "", hintUntil = 0;
   let aiTimer = 0.72, fxBeat = 0, hitstop = 0, shake = 0, time = 0, downY = 0;
 
   // 紧凑舰桥铭牌 + 4 个独立开阔太空停泊航位（大尺寸动态飞船主角！）
@@ -56,6 +58,8 @@ window.CardGameModule = (() => {
 
   const btnSkill = { x: 18, y: 458, w: 136, h: 38 };
   const btnPlay = { x: 1122, y: 544, w: 136, h: 60 };
+  const btnConvert = { ...btnPlay, y: 472 };
+  const canConvert = c => c && players[0].gen.id === "chifeng" && isRed(c) && !["sha","dodge"].includes(c.def.id);
   const btnEnd = { x: 1122, y: 618, w: 136, h: 62 };
   const btnLog = { x: 22, y: 18, w: 82, h: 38 };
   const btnRules = { x: 112, y: 18, w: 82, h: 38 };
@@ -95,7 +99,12 @@ window.CardGameModule = (() => {
     const [sx, sy] = shipPos(s);
     return Math.hypot(x - sx, y - sy) <= shipAnchors[s].sz * 0.56;
   };
-  const logMsg = (m) => { logs.push(m); if (logs.length > 10) logs.shift(); };
+  const trace = [], discards = new Set();
+  function record(action) {
+    trace.push({ round, turnSeat, phase, pending: queue.length, action });
+    if (trace.length > 48) trace.shift();
+  }
+  const logMsg = (m) => { record(m); logs.push(m); if (logs.length > 10) logs.shift(); };
   const tag = (s) => (players[s].human ? "你·" : "") + players[s].gen.name;
   const pushFx = (type, from, to, card, label, col, extra) => fxQueue.push({ type, from, to, card, label, col, extra });
   const isWaitingResp = () => ["NEED_DODGE", "NEED_SHA", "NEED_PEACH", "NEED_NULLIFY"].includes(phase);
@@ -201,13 +210,13 @@ window.CardGameModule = (() => {
     const g = me.guess[t.seat], low = f32(t.hp <= 1 ? 0.9 : t.hp === 2 ? 0.35 : 0);
     if (me.role === "LORD") {
       if (players.filter(p => p.alive).length === 2) return 4;
-      return g < f32(-0.2) ? f32(f32(2 - g) + low) : g > f32(0.5) ? f32(-2 - g) : 0.4 + (t.hand.length > me.hand.length ? 0.3 : 0);
+      return g < f32(-0.2) ? f32(f32(2 - g) + low) : g > f32(0.5) ? -0.1 : 0.4 + (t.hand.length > me.hand.length ? 0.3 : 0);
     }
     if (me.role === "LOYAL") return t.role === "LORD" ? -10 : g < f32(-0.2) ? 2.1 - g + low : 0.8 + low * 0.5;
-    if (me.role === "REBEL") return t.role === "LORD" ? f32(f32(3.2) + f32(low * f32(1.4))) : g > f32(0.4) ? f32(f32(1.5 + g) + low) : f32(-0.2 + (eqList(t).length >= 2 ? 0.5 : 0));
+    if (me.role === "REBEL") return t.role === "LORD" ? f32(f32(3.2) + f32(low * f32(1.4))) : g > f32(0.4) ? f32(f32(1.5 + g) + low) : g < f32(-0.4) ? -1.6 : -0.2;
     const alive = players.filter((p) => p.alive).length;
     if (alive <= 2) return t.role === "LORD" ? 4 + low : 2;
-    if (t.role === "LORD") return t.hp >= 4 && g < f32(0.2) ? 2.5 : -2.6;
+    if (t.role === "LORD") return t.hp >= 4 && t.hp > me.hp + 1 && alive === 3 ? 1.2 : -2.6;
     const strength = f32(f32(t.hp * f32(0.4)) + f32(t.hand.length * f32(0.32)));
     const threat = f32(strength + f32(eqList(t).length * f32(0.35)));
     return f32(f32(1 + threat) + f32(low * f32(1.9)));
@@ -248,7 +257,7 @@ window.CardGameModule = (() => {
   const validTgt = (me, c, ts) => {
     const t = players[ts]; if (!t?.alive || ts === me.seat) return false;
     const id = c.def.id;
-    if (id === "sha" || (!["dismantle","snatch","duel","indulge","fire","swap_hand","peach","dodge"].includes(id) && asSha(me, c))) return canSha(me, ts);
+    if (id === "sha" || (!["dismantle","snatch","duel","indulge","fire","swap_hand","peach"].includes(id) && asSha(me, c))) return canSha(me, ts);
     if (id === "dismantle") return t.hand.length + eqList(t).length + t.judges.length > 0;
     if (id === "snatch") return dist(me.seat, ts) <= 1 && t.hand.length + eqList(t).length > 0;
     if (id === "duel") return true;
@@ -364,6 +373,9 @@ window.CardGameModule = (() => {
     for (const p of players) {
       if (!p.alive || p.human) continue;
       const nu = p.hand.find((c) => c.def.id === "nullify");
+      if (p === t && p.hp > 1 && p.hand.some(c =>
+        (["arrows","fire"].includes(trick.def.id) && c.def.id === "dodge") ||
+        (trick.def.id === "barbarian" && c.def.id === "sha"))) continue;
       if (nu && (p.seat === t.seat || (hostil(p, t) < -1 && (t.hp <= 2 || t.role === "LORD")))) {
         discard(p, nu); observe(p.seat, t.seat, 1);
         pushFx("NULLIFY", p.seat, t.seat, nu, "反制截断", CYAN, { targetCard: trick });
@@ -390,12 +402,12 @@ window.CardGameModule = (() => {
 
   function resolveNegNullify(actor, target, trick, onProceed, onBlocked) {
     if (aiNullifyNeg(target, trick)) { onBlocked?.(); return; }
-    if (target.human && target.alive && actor.seat !== target.seat && target.hand.some(asNullify)) {
+    if (players[0].human && players[0].alive && !actor.human && players[0].hand.some(asNullify)) {
       phase = "NEED_NULLIFY";
       resp = {
         seat: 0, src: actor.seat, need: 1, card: trick,
-        prompt: `${tag(actor.seat)} 打出【${trick.def.name}】，是否出【反制】抵消？`,
-        ok: () => onBlocked?.(),
+        prompt: `${tag(actor.seat)} → ${tag(target.seat)}【${trick.def.name}】是否反制？`,
+        ok: () => { observe(0, target.seat, 1); onBlocked?.(); },
         fail: () => onProceed?.()
       };
       return;
@@ -404,8 +416,10 @@ window.CardGameModule = (() => {
   }
 
   function askDodge(t, src, need, card, ok, fail) {
-    if (t.human && t.hand.some((c) => asDodge(t, c))) {
-      phase = "NEED_DODGE"; resp = { seat: 0, src, need, prompt: need > 1 ? `铁岳重炮：请出 ${need} 张【护盾】` : "来袭警报：请打出【护盾】抵消", ok, fail }; return;
+    if (t.human) {
+      const n = t.hand.filter(c => asDodge(t, c)).length;
+      if (n < need) { logMsg(`护盾不足（${n}/${need}），未消耗护盾`); fail(); return; }
+      phase = "NEED_DODGE"; resp = { seat: 0, src, need, prompt: need > 1 ? `铁岳重炮：需 ${need} 张护盾 · 可用 ${n}` : "来袭警报：请打出【护盾】抵消", ok, fail }; return;
     }
     const used = [];
     for (let i = 0; i < need; i++) { const d = t.hand.find(c => c.def.id === "dodge" && !used.includes(c)) || t.hand.find(c => asDodge(t, c) && !used.includes(c)); if (!d) break; used.push(d); }
@@ -421,7 +435,21 @@ window.CardGameModule = (() => {
     if (used.length === need) { used.forEach((d) => discard(t, d)); pushFx("LASER", t.seat, src, used[0], "主炮反击", CORAL); ok?.(); }
     else fail?.();
   }
-  const restore = (actor) => { if (!gameOver && !isWaitingResp()) phase = actor.human ? "PLAY" : "AI"; };
+  function restore() {
+    if (gameOver || isWaitingResp() || phase === "DISCARD") return;
+    if (queue.length) { phase = "RESOLVING"; return; }
+    if (!players[turnSeat].alive) { endTurn(); return; }
+    phase = players[turnSeat].human ? "PLAY" : "AI";
+  }
+
+  function respond(success) {
+    const next = success ? resp.ok : resp.fail;
+    record(success ? "respond" : "pass");
+    resp = selected = null;
+    phase = "RESOLVING";
+    next?.();
+    if (!checkOver() && phase === "RESOLVING") restore();
+  }
 
   function useSha(me, ts, card) {
     const t = players[ts]; discard(me, card); me.shaUsed++;
@@ -442,11 +470,16 @@ window.CardGameModule = (() => {
       if (me.gen.id === "chifeng") drawCards(me.seat, 1);
       else if (heavyTie) drawCards(me.seat, 1);
       applyDamage(me.seat, ts, dmg, card);
-      if (!gameOver && t.alive && me.eq.w?.def.id === "iceblade" && t.hand.length) {
+      function disarm() {
+        if (!t.alive || !t.hand.length) return;
         const drop = t.hand[Math.floor(Math.random() * t.hand.length)];
         discard(t, drop);
         pushFx("TETHER", ts, -1, drop, "电磁震落", CYAN, { mode: "iceblade" });
         logMsg(`${tag(me.seat)} 电磁炮震落 ${tag(ts)} 1 牌`);
+      }
+      if (!gameOver && t.alive && me.eq.w?.def.id === "iceblade") {
+        if (phase === "NEED_PEACH") queue.unshift(() => { disarm(); restore(); });
+        else disarm();
       }
       restore(me);
     });
@@ -474,12 +507,13 @@ window.CardGameModule = (() => {
         restore(me);
       } else if (id === "duel") {
         pushFx("DUEL", me.seat, ts, card, "对射交火", CORAL);
-        askSha(t, me.seat, 1, card, () => {
-          const bk = me.hand.find(c => c.def.id === "sha") || me.hand.find(c => asSha(me, c));
-          if (bk) { discard(me, bk); pushFx("LASER", me.seat, ts, bk, "再次开火", CORAL); applyDamage(me.seat, ts, 1, card); }
-          else applyDamage(ts, me.seat, 1, card);
-          restore(me);
-        }, () => { applyDamage(me.seat, ts, 1, card); restore(me); });
+        function exchange(source, target) {
+          askSha(target, source.seat, 1, card, () => exchange(target, source), () => {
+            applyDamage(source.seat, target.seat, 1, card);
+            restore();
+          });
+        }
+        exchange(me, t);
       } else if (id === "fire") {
         pushFx("MISSILE", me.seat, ts, card, "追踪导弹", AMBER);
         logMsg(`${tag(me.seat)} 向 ${tag(ts)} 发射【追踪弹】`);
@@ -492,6 +526,7 @@ window.CardGameModule = (() => {
   }
 
   function useAoe(me, card) {
+    phase = "RESOLVING";
     const isAr = card.def.id === "arrows"; discard(me, card);
     pushFx(isAr ? "METEOR" : "WAVE", me.seat, -1, card, isAr ? "流星雨来袭" : "敌群突袭", isAr ? AMBER : CORAL);
     logMsg(`${tag(me.seat)} 触发【${card.def.name}】`);
@@ -543,9 +578,14 @@ window.CardGameModule = (() => {
     phase = me.human ? "PLAY" : "AI";
   }
 
+  const discardCount = () => Math.max(0, players[0].hand.length - Math.max(0, players[0].hp));
+
   function endTurn() {
     const p = players[turnSeat];
     const lim = Math.max(0, p.hp);
+    if (p.alive && p.human && p.hand.length > lim) {
+      phase = "DISCARD"; discards.clear(); record("discard"); return;
+    }
     while (p.hand.length > lim) discard(p, worst(p));
     if (p.alive && p.gen.id === "baisun" && p.hp <= 3 && p.hand.length <= 1) drawCards(p.seat, 1);
     if (checkOver()) return;
@@ -553,13 +593,82 @@ window.CardGameModule = (() => {
     beginTurn(nxt);
   }
 
+  const difficulties = ["休闲","标准","困难","专家"];
+  const difficultyBtn = { x: 398, y: 392, w: 185, h: 44 };
+  let difficulty = 1;
+  function chooseMove(me) {
+    let best = { score: 0 };
+    function offer(score, card, seat = -1, cannon = false) {
+      if (!difficulty) score += Math.floor(Math.random() * 55) - 27;
+      if (score > best.score) best = { score, card, seat, cannon };
+    }
+    const shots = me.hand.filter(c => asSha(me, c)).length;
+    const shields = me.hand.filter(c => asDodge(me, c)).length;
+    const wine = me.hand.find(c => c.def.id === "wine");
+    const bonus = round >= 11 ? 1 : 0;
+    let blast = 0, healing = 0;
+    for (const t of players) {
+      if (!t.alive) continue;
+      const h = hostil(me, t);
+      const side = t === me || h < -1 ? -1 : h > 0.2 ? 1 : 0;
+      if (t.hp < t.maxHp) healing -= side * (t.hp <= 1 ? 64 : 30);
+      if (t === me) continue;
+      const fatal = t.hp <= 1 + bonus;
+      if (me.role === "SPY" && t.role === "LORD" && h < 0 && fatal) blast -= 300;
+      else blast += side * (fatal ? 70 : 28) - (side === 0 ? 12 : 0);
+      if (h <= 0.2) continue;
+      let priority = Math.min(45, h * 9);
+      if (difficulty >= 2) priority += !t.hand.length ? 14 : Math.min(10, eqList(t).length * 4);
+      const pierce = me.eq.w?.def.id === "qingfeng" || (me.gen.id === "tieyue" && me.shaUsed === 0);
+      for (const c of me.hand) {
+        const id = c.def.id;
+        if (asSha(me, c) && canSha(me, t.seat) && (pierce || t.eq.a?.def.id !== "renwang" || isRed(c))) {
+          const boost = wine && wine !== c && !me.drunk && !fatal && (me.hp > 1 || t.hp <= 2 + bonus);
+          const damage = 1 + bonus + (me.drunk || boost ? 1 : 0);
+          let v = 32 + priority + (t.hp <= damage ? 80 : 0);
+          if (id !== "sha") v -= 12;
+          if (id === "peach" || (asDodge(me, c) && shields === 1)) v -= me.hp <= 2 ? 80 : 36;
+          if (difficulty >= 2 && t.eq.a && !pierce) v -= 14;
+          if (difficulty === 3 && t.hp > damage && shots >= 2 && t.hp <= damage + 1 + bonus &&
+              (me.gen.id === "chifeng" || me.extraSha > 0 || me.eq.w?.def.id === "crossbow")) v += 24;
+          offer(v, boost ? wine : c, t.seat, !boost);
+        }
+        if (!["dismantle","snatch","duel","indulge","fire","swap_hand"].includes(id) || !validTgt(me, c, t.seat)) continue;
+        let v = priority + 25;
+        switch (id) {
+          case "fire": v += fatal ? 85 : 10; break;
+          case "duel": v += (fatal ? 59 : 0) + (!shots && t.hand.length ? -68 : 5);
+            if (difficulty === 3) v += Math.min(22, shots * 8 - t.hand.length * 3); break;
+          case "dismantle": case "snatch":
+            if (id === "dismantle" && t.judges.length) continue;
+            v += t.eq.a && shots && canSha(me, t.seat) ? 60 : 10;
+            if (id === "snatch") v += 7;
+            break;
+          case "indulge": v += Math.min(22, t.hand.length * 5); break;
+          case "swap_hand": v -= me.hand.length <= 2 ? 36 : 15; break;
+        }
+        offer(v, c, t.seat);
+      }
+    }
+    for (const c of me.hand) {
+      switch (c.def.id) {
+        case "peach": if (me.hp < me.maxHp) offer(me.hp <= 1 ? 144 : 57, c); break;
+        case "draw2": offer(78, c); break;
+        case "scan": offer(shots > 1 ? 82 : 46, c); break;
+        case "garden": if (healing > 0) offer(healing, c); break;
+        case "barbarian": case "arrows": if (blast > 0) offer(blast, c); break;
+      }
+      if (c.def.kind === "EQUIP" && !me.eq[{WEAPON:"w",ARMOR:"a",HORSE_PLUS:"hp",HORSE_MINUS:"hm"}[c.def.sub]]) {
+        offer(c.def.sub === "WEAPON" && shots ? 87 : 62, c);
+      }
+    }
+    return best;
+  }
+
   function stepAi() {
     const me = players[turnSeat]; if (!me.alive) { endTurn(); return; }
-    if (me.hp < me.maxHp) {
-      const pch = me.hand.find((c) => c.def.id === "peach");
-      if (pch) { discard(me, pch); me.hp++; pushFx("HEAL", me.seat, me.seat, pch, "+1 耐久", EMERALD); return; }
-    }
-    if (!me.skillUsed) {
+    const move = chooseMove(me);
+    if (move.score < 70 && !me.skillUsed) {
       if (me.gen.id === "jiangheng" && me.hand.length) {
         const n = me.hand.length > 2 ? 2 : 1;
         for (let i = 0; i < n; i++) discard(me, worst(me));
@@ -567,7 +676,7 @@ window.CardGameModule = (() => {
       }
       if (me.gen.id === "zhouning" && me.hand.length && me.hp < me.maxHp) {
         const ally = players.filter((p) => p.alive && p.seat !== me.seat).sort((a, b) => hostil(me, a) - hostil(me, b))[0];
-        if (ally) {
+        if (ally && hostil(me, ally) < 0) {
           const give = worst(me); me.hand.splice(me.hand.indexOf(give), 1); ally.hand.push(give); me.hp++; drawCards(me.seat, me.hp <= 3 ? 2 : 1); me.skillUsed = true; say(me, me.gen.qPlay);
           pushFx("FLY", me.seat, ally.seat, give, "补给", EMERALD);
           pushFx("HEAL", me.seat, me.seat, null, "+1 耐久", EMERALD);
@@ -585,44 +694,25 @@ window.CardGameModule = (() => {
         if (fuel.def.id !== "peach" && tgt && hostil(me, tgt) > f32(0.35)) { discard(me, fuel); me.skillUsed = true; say(me, me.gen.qPlay); pushFx("FIRE", me.seat, tgt.seat, fuel, "烈焰灼烧", AMBER); applyDamage(me.seat, tgt.seat, 1, null); return; }
       }
     }
-    const eq = me.hand.find((c) => c.def.kind === "EQUIP" && ((c.def.sub === "WEAPON" && !me.eq.w) || (c.def.sub === "ARMOR" && !me.eq.a) || (c.def.sub === "HORSE_PLUS" && !me.eq.hp) || (c.def.sub === "HORSE_MINUS" && !me.eq.hm)));
-    if (eq) { me.hand = me.hand.filter((x) => x !== eq); me.eq[eq.def.sub === "WEAPON" ? "w" : eq.def.sub === "ARMOR" ? "a" : eq.def.sub === "HORSE_PLUS" ? "hp" : "hm"] = eq; pushFx("STAMP", me.seat, me.seat, eq, `装配·${eq.def.name}`, BRASS); logMsg(`${tag(me.seat)} 装配【${eq.def.name}】`); return; }
-    const action = me.hand.find(c => ["draw2", "scan"].includes(c.def.id) || (c.def.id === "garden" && me.hp < me.maxHp));
-    const d2 = action?.def.id === "draw2" && action;
-    if (d2) { discard(me, d2); pushFx("STAMP", me.seat, me.seat, d2, "补给 +2", CYAN); if (!aiNullifyPos(me, d2)) { drawCards(me.seat, 2); logMsg(`${tag(me.seat)} 补给摸 2 张`); } return; }
-    const sc = action?.def.id === "scan" && action;
-    if (sc) { discard(me, sc); me.extraSha++; pushFx("SCAN", me.seat, me.seat, sc, "速射令", BRASS); drawCards(me.seat, 1); return; }
-    const gdn = me.hand.find((c) => c.def.id === "garden");
-    if (gdn && me.hp < me.maxHp) { discard(me, gdn); players.forEach((p) => { if (p.alive && p.hp < p.maxHp) p.hp++; }); pushFx("GARDEN", me.seat, -1, gdn, "全舰休整", EMERALD); return; }
-
-    const enemies = players.filter((p) => p.alive && p.seat !== me.seat).sort((a, b) => hostil(me, b) - hostil(me, a));
-    const best = enemies[0];
-    if (best && hostil(me, best) > f32(0.3)) {
-      for (const c of me.hand) {
-        if (["snatch","dismantle","indulge","duel","fire","swap_hand"].includes(c.def.id) && validTgt(me, c, best.seat)) { useTrick(me, best.seat, c); return; }
-        if (["barbarian","arrows"].includes(c.def.id) && me.hand.length >= 2) { useAoe(me, c); return; }
-      }
-    }
-    const shaT = enemies.find((p) => canSha(me, p.seat) && hostil(me, p) > f32(0.2));
-    if (shaT) {
-      const wn = me.hand.find((c) => c.def.id === "wine");
-      const atk = me.hand.find((c) => c.def.id === "sha") || (me.gen.id === "chifeng" ? me.hand.find((c) => isRed(c) && !["peach","dodge"].includes(c.def.id)) : null) || (me.gen.id === "baisun" && me.hand.filter((c) => c.def.id === "dodge").length >= 2 ? me.hand.find((c) => c.def.id === "dodge") : null);
-      if (wn && !me.drunk && atk) { discard(me, wn); me.drunk = true; pushFx("OVERLOAD", me.seat, me.seat, wn, "蓄能就绪", BRASS); return; }
-      if (atk) { useSha(me, shaT.seat, atk); return; }
-    }
+    if (move.cannon) { useSha(me, move.seat, move.card); return; }
+    if (move.seat >= 0) { useTrick(me, move.seat, move.card); return; }
+    if (move.card && playCard(me, move.card)) return;
     endTurn();
   }
 
   function step() {
+    if (gameOver || isWaitingResp() || phase === "DISCARD") return;
+    stalled = 0; record("step");
     if (++safetyTicks <= 3500) {
       if (queue.length) queue.shift()();
+      else if (players[turnSeat].human) restore();
       else stepAi();
     }
     checkOver();
   }
 
   function startNew() {
-    safetyTicks = 0;
+    safetyTicks = 0; discards.clear(); trace.length = 0; handSlots = []; pressed = null; hover = -1; convert = false; stalled = hintUntil = 0;
     drawPile = buildDeck(); discardPile = []; logs = [];
     specialFx?.clear(); pixiVfx?.clear(); ambSmokes = [];
     queue = []; fxQueue = []; showcase = null; resp = null;
@@ -718,7 +808,7 @@ window.CardGameModule = (() => {
     if (isTargetable(s)) {
       const pulse = 1 + 0.07 * Math.sin(time * 7);
       ctx.save(); ctx.translate(px, py);
-      ctx.strokeStyle = "rgba(255,146,125,0.88)"; ctx.lineWidth = 2.4;
+      ctx.strokeStyle = hover === s ? CORAL : EMERALD; ctx.lineWidth = 2.4;
       ctx.setLineDash([10, 7]); ctx.lineDashOffset = -time * 38;
       ctx.beginPath(); ctx.arc(0, 0, sz * 0.56 * pulse, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
@@ -872,7 +962,7 @@ window.CardGameModule = (() => {
       if (me.gen.id === "suwen") return selected && isRed(selected) && players[s].hp < players[s].maxHp;
       return false;
     }
-    return selected && validTgt(me, selected, s);
+    return selected && (convert ? canSha(me, s) : needsTarget(selected) && validTgt(me, selected, s));
   }
   const isHl = (c) => {
     const me = players[0];
@@ -885,6 +975,8 @@ window.CardGameModule = (() => {
         if (me.gen.id === "suwen") return isRed(c);
         return true;
       }
+      if (canConvert(c)) return true;
+      if (needsTarget(c)) return players.some(p => validTgt(me, c, p.seat));
       return c.def.id === "peach" ? me.hp < me.maxHp : c.def.id === "wine" ? !me.drunk : c.def.id === "nullify" ? false : true;
     }
     return false;
@@ -957,7 +1049,7 @@ window.CardGameModule = (() => {
     // 顶部控制栏
     drawDarkBtn(btnLog, showLog ? "收战报" : "战报", showLog ? BRASS : "#162438", showLog ? "#101724" : IVORY, showLog);
     drawDarkBtn(btnRules, showRules ? "收规则" : "规则", showRules ? BRASS : "#162438", showRules ? "#101724" : IVORY, showRules);
-    drawDarkBtn(btnSpeed, fast ? "1.5x" : "1x", fast ? BRASS : "#162438", fast ? "#101724" : IVORY, fast);
+    drawDarkBtn(btnSpeed, speeds[speedIndex] + "x", fast ? BRASS : "#162438", fast ? "#101724" : IVORY, fast);
 
     ctx.fillStyle = "#cfd8e4"; ctx.font = `bold 14.5px "Microsoft YaHei",sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.fillText(`第 ${round} 轮 · 当前行动：${tag(turnSeat)}`, btnRules.x + btnRules.w + 16, btnRules.y + btnRules.h / 2 + 1);
@@ -974,6 +1066,11 @@ window.CardGameModule = (() => {
     ctx.font = `bold 16.5px "SimSun",serif`; ctx.fillText("牌堆", midX - 123, midY - 10);
     ctx.font = `bold 16px system-ui`; ctx.fillStyle = BRASS_SOFT; ctx.fillText(String(drawPile.length), midX - 123, midY + 17);
 
+    if (!showLog) {
+      ctx.save(); ctx.textAlign="right"; ctx.fillStyle="#d4e4ec"; ctx.font='600 14px "Microsoft YaHei",sans-serif';
+      for (let i=0;i<Math.min(2,logs.length);i++) ctx.fillText(logs[logs.length-1-i],1258,100-i*21,390);
+      ctx.restore();
+    }
     // 4 个紧凑舰桥铭牌
     players.forEach((ps, s) => {
       const r = seats[s], isT = s === turnSeat, tgt = isTargetable(s);
@@ -982,9 +1079,9 @@ window.CardGameModule = (() => {
 
       ctx.fillStyle = ps.alive ? "rgba(17,29,46,0.92)" : "rgba(15,21,33,0.74)";
       rr(r.x, r.y, r.w, r.h, 13); ctx.fill();
-      ctx.strokeStyle = tgt ? CORAL : isT ? BRASS : "rgba(116,136,164,0.48)";
+      ctx.strokeStyle = tgt ? (hover === s ? CORAL : EMERALD) : isT ? BRASS : "rgba(116,136,164,0.48)";
       ctx.lineWidth = tgt || isT ? 3.0 : 1.7; ctx.stroke();
-      cornerTicks(r, tgt ? CORAL : isT ? BRASS_SOFT : "rgba(212,154,56,0.34)", 8, 1.6);
+      cornerTicks(r, tgt ? (hover === s ? CORAL : EMERALD) : isT ? BRASS_SOFT : "rgba(212,154,56,0.34)", 8, 1.6);
 
       if (ps.heal > 0.05) { ctx.strokeStyle = `rgba(74,173,130,${ps.heal * 0.85})`; ctx.lineWidth = 5.5 * ps.heal; rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 15); ctx.stroke(); }
       if (ps.shield > 0.05) { ctx.strokeStyle = `rgba(86,176,204,${ps.shield * 0.85})`; ctx.lineWidth = 5.5 * ps.shield; rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 15); ctx.stroke(); }
@@ -998,11 +1095,12 @@ window.CardGameModule = (() => {
       ctx.fillText(`${showR ? ROLES[ps.role].label : "暗置"} · 牌 ${ps.hand.length}`, r.x + 14, r.y + 44);
 
       if (s !== 0 && ps.alive) {
+        if (selected && ps.eq.a) seal(r.x+r.w-21,r.y+r.h-18,19,"甲",BRASS);
         const dVal = dist(0, s);
         const bx = r.x + r.w - 44, by = r.y + 10;
-        ctx.fillStyle = tgt ? "rgba(207,78,61,0.9)" : "rgba(13,22,36,0.85)";
+        ctx.fillStyle = tgt ? "#28765e" : "rgba(13,22,36,0.85)";
         rr(bx, by, 34, 19, 6); ctx.fill();
-        ctx.strokeStyle = tgt ? "#ffb3a3" : "rgba(212,154,56,0.48)"; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.strokeStyle = tgt ? EMERALD : "rgba(212,154,56,0.48)"; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.fillStyle = tgt ? IVORY : BRASS_SOFT; ctx.textAlign = "center";
         ctx.font = `bold 11px "Microsoft YaHei",sans-serif`;
         ctx.fillText(`距${dVal}`, bx + 17, by + 10);
@@ -1065,7 +1163,7 @@ window.CardGameModule = (() => {
     for (let s = 0; s < 4; s++) drawDynamicShip(s);
 
     // 目标瞄准引导线（精准连向飞船实体）
-    if (selected && phase === "PLAY" && (needsTarget(selected) || skillMode)) {
+    if (selected && phase === "PLAY" && (convert || needsTarget(selected) || skillMode)) {
       const [fx, fy] = shipPos(0);
       ctx.save(); ctx.strokeStyle = BRASS_SOFT; ctx.lineWidth = 2.6; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -time * 46;
       [0, 1, 2, 3].forEach((s) => {
@@ -1092,10 +1190,10 @@ window.CardGameModule = (() => {
       const waiting = isWaitingResp();
       me.hand.forEach((c, i) => {
         const hl = isHl(c);
-        const lift = c === selected ? 34 : hl ? 6 : 0;
+        const lift = c === selected || discards.has(c) ? 18 : hl ? 6 : 0;
         const r = { x: ox + i * step, y: 696 - ch - lift, w: cw, h: ch };
         handSlots.push({ c, r });
-        if (c !== selected) drawCard(r, c, hl, waiting && !hl);
+        if (c !== selected) drawCard(r, c, hl || discards.has(c), (waiting || (turnSeat === 0 && phase === "PLAY")) && !hl);
       });
       handSlots.filter((hs) => hs.c === selected).forEach((hs) => {
         ctx.save();
@@ -1108,7 +1206,12 @@ window.CardGameModule = (() => {
 
     // 中下操作提示条
     let cap = "";
-    if (isWaitingResp()) cap = resp.prompt;
+    if (phase === "DISCARD") cap = `手牌上限 ${me.hp} · 请选择弃牌 ${discards.size}/${discardCount()}`;
+    else if (isWaitingResp()) cap = resp.prompt;
+    else if (queue.length) cap = `群攻结算中 · ${Math.min(3, 4 - queue.length)}/3`;
+    else if (phase === "AI") cap = `${tag(turnSeat)} 正在行动`;
+    else if (hintUntil > time) cap = hint;
+    else if (selected && (convert || (selected.def.id === "dodge" && needsTarget(selected)))) cap = `${selected.def.name}转主炮 · 选择目标`;
     else if (skillMode && me.gen.active) cap = `【${me.gen.active.name}】${me.gen.active.text}`;
     else if (selected) cap = `【${selected.def.name}】${selected.def.rule}`;
     else if (phase === "PLAY" && turnSeat === 0) cap = "你的回合：点选指令牌后点「出牌」或目标战舰（双击/上滑可快出）";
@@ -1118,15 +1221,19 @@ window.CardGameModule = (() => {
       ctx.fillStyle = "rgba(18,30,48,0.92)"; rr(W / 2 - bw / 2, 494, bw, 30, 9); ctx.fill();
       ctx.strokeStyle = resp ? CORAL : "rgba(212,154,56,0.65)"; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.fillStyle = resp ? "#ffb9aa" : IVORY; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(cap, W / 2, 509);
+      ctx.fillText(cap, W / 2, 509, bw - 14);
     }
 
-    if (isWaitingResp()) {
+    if (phase === "DISCARD") {
+      drawDarkBtn(btnPlay, "推荐弃牌", CYAN, IVORY);
+      drawDarkBtn(btnEnd, "确认弃置", discards.size === discardCount() ? BRASS : "#222f42", IVORY);
+    } else if (isWaitingResp()) {
       drawDarkBtn(btnPlay, "放弃", CORAL, IVORY, false);
       drawDarkBtn(btnEnd, "打出所选", selected ? EMERALD : "#222f42", selected ? "#0d1624" : "#8d9db0", Boolean(selected));
     } else if (phase === "PLAY" && turnSeat === 0) {
-      const okQ = selected && !needsTarget(selected) && !skillMode && isHl(selected);
-      drawDarkBtn(btnPlay, "出牌", okQ ? CORAL : "#222f42", okQ ? IVORY : "#8d9db0", okQ);
+      if (!skillMode && canConvert(selected)) drawDarkBtn(btnConvert, convert ? "恢复原牌" : "转为主炮", BRASS, "#101724");
+      const okQ = !convert && selected && !needsTarget(selected) && !skillMode && isHl(selected);
+      drawDarkBtn(btnPlay, selected && (convert || skillMode || needsTarget(selected)) ? "点选目标" : "出牌", okQ ? CORAL : "#222f42", okQ ? IVORY : "#8d9db0", okQ);
       drawDarkBtn(btnEnd, "结束回合", BRASS, "#121a28", false);
     }
 
@@ -1222,13 +1329,20 @@ window.CardGameModule = (() => {
         ctx.fillText(v, box.x + 114, ly);
       });
       ctx.fillStyle = BRASS_SOFT; ctx.textAlign = "center"; ctx.font = `600 12px "Microsoft YaHei",sans-serif`;
-      ctx.fillText("点击画面任意处关闭", W / 2, box.y + box.h - 20);
+      ctx.fillText("点击其他区域关闭", W / 2 + 100, box.y + box.h - 36);
+      drawDarkBtn(difficultyBtn, `AI · ${difficulties[difficulty]}  ›`, BRASS, "#101724");
     }
     ctx.restore();
   }
 
   function tick(ts) {
-    const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastT) / 1000)); lastT = ts; time += rawDt;
+    const elapsed = Math.min(0.05, Math.max(0.001, (ts - lastT) / 1000));
+    if (gameOver || isWaitingResp() || phase === "DISCARD" || (turnSeat === 0 && phase === "PLAY" && !queue.length)) stalled = 0;
+    else if ((stalled += elapsed) > 5) {
+      record("recover"); restore(); stalled = aiTimer = fxBeat = 0;
+      if (queue.length || phase === "AI") step();
+    }
+    const rawDt = elapsed * speeds[speedIndex] / (fast ? 1.5 : 1); lastT = ts; time += rawDt;
     shake = Math.max(0, shake - rawDt * 44);
     const dt = hitstop > 0 ? ((hitstop = Math.max(0, hitstop - rawDt)), 0) : rawDt;
     if (fxBeat > 0) fxBeat = Math.max(0, fxBeat - rawDt);
@@ -1310,16 +1424,22 @@ window.CardGameModule = (() => {
 
   function playSelf(c) {
     const me = players[0];
+    if (phase !== "PLAY" || turnSeat !== 0 || !me.hand.includes(c)) return false;
+    return playCard(me, c);
+  }
+
+  function playCard(me, c) {
+    const s = me.seat;
     if (c.def.kind === "EQUIP") {
       me.hand = me.hand.filter((x) => x !== c);
       const k = c.def.sub === "WEAPON" ? "w" : c.def.sub === "ARMOR" ? "a" : c.def.sub === "HORSE_PLUS" ? "hp" : "hm";
-      if (me.eq[k]) discardPile.push(me.eq[k]); me.eq[k] = c; pushFx("STAMP", 0, 0, c, `装配·${c.def.name}`, BRASS); return true;
+      if (me.eq[k]) discardPile.push(me.eq[k]); me.eq[k] = c; pushFx("STAMP", s, s, c, `装配·${c.def.name}`, BRASS); return true;
     }
-    if (c.def.id === "peach" && me.hp < me.maxHp) { discard(me, c); me.hp++; pushFx("HEAL", 0, 0, c, "+1 耐久", EMERALD); return true; }
-    if (c.def.id === "wine" && !me.drunk) { discard(me, c); me.drunk = true; pushFx("OVERLOAD", 0, 0, c, "蓄能就绪", BRASS); return true; }
-    if (c.def.id === "draw2") { discard(me, c); pushFx("STAMP", 0, 0, c, "补给 +2", CYAN); if (!aiNullifyPos(me, c)) { drawCards(0, 2); logMsg("你使用【补给】摸 2 张"); } return true; }
-    if (c.def.id === "scan") { discard(me, c); me.extraSha++; pushFx("SCAN", 0, 0, c, "速射令", BRASS); drawCards(0, 1); return true; }
-    if (c.def.id === "garden") { discard(me, c); players.forEach((p) => { if (p.alive && p.hp < p.maxHp) p.hp++; }); pushFx("GARDEN", 0, -1, c, "全舰休整", EMERALD); return true; }
+    if (c.def.id === "peach" && me.hp < me.maxHp) { discard(me, c); me.hp++; pushFx("HEAL", s, s, c, "+1 耐久", EMERALD); return true; }
+    if (c.def.id === "wine" && !me.drunk) { discard(me, c); me.drunk = true; pushFx("OVERLOAD", s, s, c, "蓄能就绪", BRASS); return true; }
+    if (c.def.id === "draw2") { discard(me, c); pushFx("STAMP", s, s, c, "补给 +2", CYAN); if (!aiNullifyPos(me, c)) { drawCards(s, 2); logMsg(`${tag(s)}使用【补给】摸 2 张`); } return true; }
+    if (c.def.id === "scan") { discard(me, c); me.extraSha++; pushFx("SCAN", s, s, c, "速射令", BRASS); drawCards(s, 1); return true; }
+    if (c.def.id === "garden") { discard(me, c); players.forEach((p) => { if (p.alive && p.hp < p.maxHp) p.hp++; }); pushFx("GARDEN", s, -1, c, "全舰休整", EMERALD); return true; }
     if (c.def.id === "barbarian" || c.def.id === "arrows") { useAoe(me, c); return true; }
     return false;
   }
@@ -1327,22 +1447,43 @@ window.CardGameModule = (() => {
   function onUp(e) {
     if (gameOver) return;
     const [x, y] = pt(e);
-    if (showRules) { showRules = false; GameAudio.select(); return; }
+    const origin = pressed; pressed = null; hover = -1;
+    if (origin && !players[0].hand.includes(origin)) return;
+    if (origin && e.timeStamp - downAt >= 450 && Math.abs(y - downY) < 18) {
+      hint = `【${origin.def.name}】${origin.def.rule}`; hintUntil = time + 4;
+      if (phase === "PLAY") { selected = origin; convert = false; }
+      return;
+    }
+    if (showRules) { if (inRect(difficultyBtn, x, y)) { difficulty = (difficulty + 1) % 4; return; } showRules = false; GameAudio.select(); return; }
     if (inspectSeat >= 0) { inspectSeat = -1; GameAudio.select(); return; }
     if (inRect(btnLog, x, y)) { showLog = !showLog; GameAudio.select(); return; }
     if (inRect(btnRules, x, y)) { showRules = !showRules; showLog = false; GameAudio.select(); return; }
-    if (inRect(btnSpeed, x, y)) { fast = !fast; GameAudio.select(); return; }
+    if (inRect(btnSpeed, x, y)) { speedIndex = (speedIndex + 1) % speeds.length; fast = speedIndex > 0; GameAudio.select(); return; }
 
+    if (phase === "DISCARD") {
+      const hit = origin || hitHand(x, y);
+      if (inRect(btnPlay, x, y)) {
+        discards.clear();
+        const pool = { ...players[0], hand: [...players[0].hand] };
+        while (discards.size < discardCount()) {
+          const c = worst(pool); discards.add(c); pool.hand.splice(pool.hand.indexOf(c), 1);
+        }
+      } else if (inRect(btnEnd, x, y) && discards.size === discardCount()) {
+        discards.forEach(c => discard(players[0], c)); discards.clear(); endTurn();
+      } else if (hit && players[0].hand.includes(hit) && !discards.delete(hit) && discards.size < discardCount()) discards.add(hit);
+      return;
+    }
     if (isWaitingResp()) {
-      if (inRect(btnPlay, x, y)) { const f = resp.fail; resp = null; phase = "AI"; selected = null; f?.(); checkOver(); return; }
-      const hit = hitHand(x, y);
+      if (inRect(btnPlay, x, y)) { respond(false); return; }
+      const hit = origin || hitHand(x, y);
       const chosen = inRect(btnEnd, x, y) ? selected : (hit && isHl(hit) && (hit === selected || downY - y > 35) ? hit : null);
-      if (chosen && isHl(chosen)) {
+      if (chosen && players[0].hand.includes(chosen) && isHl(chosen)) {
         const me = players[0]; discard(me, chosen); selected = null;
         if (phase === "NEED_DODGE") { pushFx("DODGE", resp.src, 0, chosen, "护盾抵消", CYAN, { attacker: resp.src }); if (me.gen.id === "baisun") drawCards(0, 1); }
         else if (phase === "NEED_SHA") pushFx("LASER", 0, resp.src, chosen, "主炮反击", CORAL);
         else if (phase === "NEED_NULLIFY") { pushFx("NULLIFY", 0, resp.src, chosen, "反制截断", CYAN, { targetCard: resp.card }); logMsg(`你打出【反制】截断【${resp.card?.def.name || "战术"}】`); }
-        resp.need--; if (resp.need <= 0) { const ok = resp.ok; resp = null; phase = "AI"; ok?.(); checkOver(); }
+        if (--resp.need <= 0) respond(true);
+        else resp.prompt = `还需 ${resp.need} 张护盾`;
       } else if (hit && isHl(hit)) { selected = hit; GameAudio.select(); }
       return;
     }
@@ -1352,7 +1493,8 @@ window.CardGameModule = (() => {
       return;
     }
 
-    if (inRect(btnEnd, x, y)) { selected = null; skillMode = false; GameAudio.select(); endTurn(); aiTimer = 0.6; return; }
+    if (!skillMode && canConvert(selected) && inRect(btnConvert, x, y)) { convert = !convert; return; }
+    if (inRect(btnEnd, x, y)) { convert = false; selected = null; skillMode = false; GameAudio.select(); endTurn(); aiTimer = 0.6; return; }
     const me = players[0];
     if (me.gen.active && inRect(btnSkill, x, y) && !me.skillUsed) {
       if (me.gen.id === "jiangheng" && me.hand.length) {
@@ -1360,9 +1502,9 @@ window.CardGameModule = (() => {
         for (let i = 0; i < n; i++) discard(me, worst(me));
         drawCards(0, n + (me.hp < me.maxHp ? 1 : 0)); me.skillUsed = true; pushFx("STAMP", 0, 0, null, "调仓换牌", BRASS); return;
       }
-      skillMode = !skillMode; GameAudio.select(); return;
+      convert = false; skillMode = !skillMode; GameAudio.select(); return;
     }
-    if (inRect(btnPlay, x, y) && selected && !needsTarget(selected) && !skillMode) { if (playSelf(selected)) selected = null; else GameAudio.invalid(); return; }
+    if (!convert && inRect(btnPlay, x, y) && selected && !needsTarget(selected) && !skillMode) { if (playSelf(selected)) selected = null; else GameAudio.invalid(); return; }
 
     for (let s = 0; s < 4; s++) {
       if (hitSeatOrShip(s, x, y)) {
@@ -1376,21 +1518,34 @@ window.CardGameModule = (() => {
           else if (me.gen.id === "suwen") { discard(me, selected); players[s].hp++; observe(0, s, 1); drawCards(0, 1); pushFx("HEAL", 0, s, selected, "救护 +1", EMERALD); }
           me.skillUsed = true; skillMode = false; selected = null; return;
         }
-        if (selected && validTgt(me, selected, s)) {
+        if (selected && !skillMode && me.hand.includes(selected) && isTargetable(s)) {
           const c = selected; selected = null;
-          if (c.def.id === "sha" || (!["dismantle","snatch","duel","indulge","fire","swap_hand"].includes(c.def.id) && asSha(me, c))) useSha(me, s, c);
+          if (convert) { convert = false; useSha(me, s, c); }
+          else if (c.def.id === "sha" || (!["dismantle","snatch","duel","indulge","fire","swap_hand"].includes(c.def.id) && asSha(me, c))) useSha(me, s, c);
           else useTrick(me, s, c);
           return;
+        }
+        if (selected && (!origin || needsTarget(selected) || convert || skillMode)) {
+          hint = "该目标不符合出牌条件";
+          if (s && players[s].alive && !skillMode) {
+            if (convert || ["sha","dodge"].includes(selected.def.id)) {
+              hint = !asSha(me, selected) ? "护盾只能用于防御" : dist(0, s) > rangeOf(me) ?
+                `射程 ${rangeOf(me)} · 目标距离 ${dist(0, s)}` : "主炮次数已用完，可使用速射令";
+            } else if (selected.def.id === "snatch") hint = "掠夺需要距离 1 且目标有牌";
+            else if (!needsTarget(selected)) hint = "此牌无需目标，请点出牌";
+          }
+          hintUntil = time + 2.5; GameAudio.invalid(); return;
         }
         if (!selected && !skillMode) { inspectSeat = s; GameAudio.select(); return; }
       }
     }
 
-    const hit = hitHand(x, y);
-    if (hit) {
+    const hit = origin || hitHand(x, y);
+    if (hit && me.hand.includes(hit)) {
+      convert = false;
       if ((hit === selected || downY - y > 40) && !needsTarget(hit) && !skillMode) { if (playSelf(hit)) selected = null; else GameAudio.invalid(); }
       else { selected = selected === hit ? null : hit; GameAudio.select(); }
-    } else selected = null;
+    } else { selected = null; convert = false; }
   }
 
   return {
@@ -1398,7 +1553,20 @@ window.CardGameModule = (() => {
       canvas = document.getElementById("card-canvas"); ctx = canvas.getContext("2d");
       onModal = cbModal; onStats = cbStats;
       if (window.PixiVfx && !pixiVfx) pixiVfx = window.PixiVfx.create(canvas.parentElement, W, H);
-      canvas.addEventListener("pointerdown", (e) => { downY = pt(e)[1]; });
+      canvas.addEventListener("pointerdown", e => {
+        const [x, y] = pt(e);
+        downY = y; downAt = e.timeStamp; hintUntil = 0;
+        pressed = !showRules && inspectSeat < 0 ? hitHand(x, y) : null;
+        if (pressed) canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointercancel", () => { pressed = null; hover = -1; });
+      canvas.addEventListener("pointermove", e => {
+        const [x, y] = pt(e);
+        if (pressed && phase === "PLAY" && downY - y > 18) {
+          if (selected !== pressed) convert = false;
+          selected = pressed; hover = players.findIndex(p => hitSeatOrShip(p.seat, x, y));
+        }
+      });
       canvas.addEventListener("pointerup", onUp);
       document.getElementById("card-new-game").onclick = () => { GameAudio.card(); startNew(); };
     },

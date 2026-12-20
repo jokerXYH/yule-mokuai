@@ -37,6 +37,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint paperPaint = new Paint();
 
+    private final RectF runnerRect = new RectF();
     private final RectF cardRect = new RectF();
     private final RectF gemsRect = new RectF();
     private final RectF colorRect = new RectF();
@@ -54,7 +55,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final float[] dustV = new float[20];
 
     private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about
-    private final float[] pressAnim = new float[7];
+    private final float[] pressAnim = new float[8];
     private boolean showAbout = false;
     private boolean updateAvailable = false;
     private String latestVersion = "";
@@ -124,7 +125,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         btnSound.set(btnHaptic.left - gap - iconSz, headerTop, btnHaptic.left - gap, headerTop + iconSz);
 
         float contentTop = headerTop + iconSz + 22f * dp;
-        float availH = h - contentTop - Math.max(bottomInset, 16f * dp) - 64f * dp;
+        float availH = h - contentTop - Math.max(bottomInset, 16f * dp) - 132f * dp;
         float heroH = Math.min(availH * 0.48f, Math.max(200f * dp, w * 0.62f));
         cardRect.set(pad, contentTop, w - pad, contentTop + heroH);
 
@@ -134,6 +135,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         gemsRect.set(pad, rowTop, pad + halfW, rowTop + subH);
         colorRect.set(gemsRect.right + 14f * dp, rowTop, w - pad, rowTop + subH);
 
+        runnerRect.set(pad, rowTop + subH + 14f * dp, w - pad, rowTop + subH + 68f * dp);
         float mw = Math.min(w - 36f * dp, 344f * dp);
         float mh = 278f * dp;
         modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
@@ -241,6 +243,13 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         drawGemsCard(c, gemsRect, pressAnim[1], dp);
         // 副卡右：窑彩辨色
         drawColorCard(c, colorRect, pressAnim[2], dp);
+
+        UiUtil.drawPaperCard(c, runnerRect, 15f * dp, 0xFF163A52, UiUtil.INK, 2f * dp, 4f * dp, p);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setColor(0xFFFFDA83);
+        p.setTypeface(UiUtil.serifBold()); p.setTextSize(18f * dp);
+        c.drawText("跃门突击", runnerRect.left + 18f * dp, runnerRect.centerY() + 6f * dp, p);
+        p.setTextAlign(Paint.Align.RIGHT); p.setColor(0xFFDDFAFF); p.setTextSize(12f * dp);
+        c.drawText("定点防守 · 穿门增弹  ›", runnerRect.right - 18f * dp, runnerRect.centerY() + 4f * dp, p);
 
         // 底部战绩条
         float footY = h - Math.max(bottomInset, 14f * dp) - 20f * dp;
@@ -473,6 +482,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private int hitTest(float x, float y) {
+        if (runnerRect.contains(x, y)) return 7;
         if (cardRect.contains(x, y)) return 0;
         if (gemsRect.contains(x, y)) return 1;
         if (colorRect.contains(x, y)) return 2;
@@ -536,6 +546,8 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             audio.select();
             haptics.pop();
             onLaunch.open("color");
+        } else if (id == 7) {
+            onLaunch.open("runner");
         } else if (id == 3) {
             prefs.setSoundOn(!prefs.isSoundOn());
             if (prefs.isSoundOn()) audio.select();
