@@ -4,6 +4,7 @@
 .EXAMPLE
     .\tools\publish-release.ps1 -Notes @("新增应用内自动更新", "全面升级复古星图图标与硬件加色特效")
 #>
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [string[]]$Notes = @(
         "星海四舰：接入 24 张 Kenney CC0 贴图与原生硬件加色辉光特效管线",
@@ -16,6 +17,11 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipMirror
 )
+
+# 兼容 -File 传单个用 | 分隔的字符串
+if ($Notes.Count -eq 1 -and $Notes[0] -match '\|') {
+    $Notes = $Notes[0].Split('|') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+}
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
