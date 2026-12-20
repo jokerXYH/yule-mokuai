@@ -4,16 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 星海四舰 —— 基础数据结构（深空奇幻策略卡牌，供引擎、AI、渲染与平衡压测共用）。
+ * 星海四舰 —— 基础数据结构（复古星图策略卡牌，供引擎、AI、渲染与平衡压测共用）。
  */
 public final class CardTypes {
     private CardTypes() {}
 
     public enum Suit {
-        SPADE("♠", 0xFF1F2B3E, true),
-        CLUB("♣", 0xFF1F2B3E, true),
-        HEART("♥", 0xFFC74636, false),
-        DIAMOND("♦", 0xFFC74636, false);
+        SPADE("♠", 0xFF1D2A3D, true),
+        CLUB("♣", 0xFF1D2A3D, true),
+        HEART("♥", 0xFFB83B2E, false),
+        DIAMOND("♦", 0xFFB83B2E, false);
 
         public final String glyph;
         public final int color;
@@ -26,10 +26,10 @@ public final class CardTypes {
     }
 
     public enum Role {
-        LORD("船长", "长", 0xFFD99335),
-        LOYAL("护卫", "护", 0xFF478C9E),
-        REBEL("叛军", "叛", 0xFFC74636),
-        SPY("独行客", "客", 0xFF5FA387);
+        LORD("旗舰", "旗", 0xFFD49A38),
+        LOYAL("护卫", "护", 0xFF4D8EA3),
+        REBEL("叛军", "叛", 0xFFC94B3B),
+        SPY("独行客", "客", 0xFF58A684);
 
         public final String label;
         public final String seal;
@@ -50,6 +50,7 @@ public final class CardTypes {
     public static final class CardDef {
         public final String id;
         public final String name;
+        public final String tag; // 卡面精简功能副标（如：攻击 1 伤、受击距+1）
         public final CardKind kind;
         public final SubType sub;
         public final String shortRule;
@@ -58,9 +59,9 @@ public final class CardTypes {
         public final int color;
         public final int range;
 
-        public CardDef(String id, String name, CardKind kind, SubType sub,
+        public CardDef(String id, String name, String tag, CardKind kind, SubType sub,
                        String shortRule, int aiValue, String seal, int color, int range) {
-            this.id = id; this.name = name; this.kind = kind; this.sub = sub;
+            this.id = id; this.name = name; this.tag = tag; this.kind = kind; this.sub = sub;
             this.shortRule = shortRule; this.aiValue = aiValue; this.seal = seal;
             this.color = color; this.range = range;
         }
@@ -91,20 +92,21 @@ public final class CardTypes {
         public final String id;
         public final String name;
         public final String shortText;
+        public final String badgeText; // 铭牌上的一句话速览
         public final boolean active;
         public final boolean isLord;
 
-        public SkillDef(String id, String name, String shortText, boolean active, boolean isLord) {
+        public SkillDef(String id, String name, String shortText, String badgeText, boolean active, boolean isLord) {
             this.id = id; this.name = name; this.shortText = shortText;
-            this.active = active; this.isLord = isLord;
+            this.badgeText = badgeText; this.active = active; this.isLord = isLord;
         }
     }
 
     public static final class GeneralDef {
         public final String id;
         public final String name;
-        public final String shipClass; // 极简船型名
-        public final String shipShape; // cruiser/striker/recon/carrier/blade/interceptor/tender/corona/medic/dread
+        public final String shipClass;
+        public final String shipShape;
         public final String faction;
         public final int hp;
         public final String seal;
@@ -178,7 +180,7 @@ public final class CardTypes {
         }
 
         public int handLimit() {
-            return Math.max(0, hp) + ("tieyue".equals(general.id) ? 1 : 0);
+            return Math.max(0, hp);
         }
 
         public int equipCount() {
@@ -214,12 +216,13 @@ public final class CardTypes {
         }
     }
 
-    /** 编排式视觉/音效事件（含明确招式类型，确保每次出牌通顺可见） */
+    /** 编排式视觉/音效事件 */
     public static final class FxEvent {
         public enum Type {
-            FLY_CARD, LASER_BEAM, DODGE_WARP, SHIELD_HEX, STAMP_SLAM, HEAL_BLOOM,
-            HURT_FLASH, METEOR_RAIN, GRAVITY_WAVE, FIRE_CORONA, TETHER_PULL,
-            DUEL_CLASH, OVERLOAD_AURA, SWAP_PORTAL, DEATH_STAMP, SHUFFLE
+            FLY_CARD, LASER_BEAM, OVERLOAD_BEAM, HEAVY_BEAM, DODGE_WARP, SHIELD_HEX, NULLIFY_BREAK,
+            STAMP_SLAM, HEAL_BLOOM, GARDEN_ARRAY, SCAN_RING, HURT_FLASH, METEOR_RAIN, GRAVITY_WAVE,
+            MISSILE_ARC, FIRE_CORONA, TETHER_PULL, DUEL_CLASH, OVERLOAD_AURA,
+            SWAP_PORTAL, LOCK_RING, DEATH_STAMP, SHUFFLE
         }
         public final Type type;
         public final int fromSeat;

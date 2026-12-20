@@ -40,6 +40,12 @@ public final class CardAi {
         }
     }
 
+    private static int aliveCount(PlayerState[] players) {
+        int count = 0;
+        for (PlayerState p : players) if (p.alive) count++;
+        return count;
+    }
+
     public static float averageLoyaltyOf(PlayerState[] players, int seat) {
         float sum = 0f;
         for (int i = 0; i < 4; i++) sum += players[i].loyaltyGuess[seat];
@@ -55,6 +61,7 @@ public final class CardAi {
         float lowHpBonus = (target.hp <= 1 ? 0.9f : (target.hp == 2 ? 0.35f : 0f));
 
         if (me.role == Role.LORD) {
+            if (aliveCount(players) == 2) return 4f;
             if (guess < -0.2f) return 2.0f + (-guess) + lowHpBonus;
             if (guess > 0.5f) return -2.0f - guess;
             return 0.4f + (target.hand.size() > me.hand.size() ? 0.3f : 0f);
@@ -78,10 +85,10 @@ public final class CardAi {
         }
         if (aliveCount <= 2) return target.role == Role.LORD ? 4.0f + lowHpBonus : 2.0f;
         if (target.role == Role.LORD) {
-            return (lord != null && lord.hp >= 4 && guess < 0.2f) ? 0.9f : -2.6f;
+            return (lord != null && lord.hp >= 4 && guess < 0.2f) ? 2.5f : -2.6f;
         }
         float threat = target.hp * 0.4f + target.hand.size() * 0.32f + target.equipCount() * 0.35f;
-        return 1.0f + threat + lowHpBonus * 0.6f;
+        return 1.0f + threat + lowHpBonus * 1.9f;
     }
 
     /** 是否值得为 target 出【无懈可击】抵消一次负面锦囊 */
@@ -92,21 +99,20 @@ public final class CardAi {
     }
 
     /** 是否值得为 target 的【无中生有/桃园结义】等正面锦囊出【无懈可击】 */
-    public static boolean shouldNullifyPositive(PlayerState[] players, PlayerState me, PlayerState target) {
+    public static boolean shouldNullifyPositive(PlayerState[] players, PlayerState me, PlayerState target, java.util.Random rng) {
         float h = hostility(players, me, target);
-        return h > 2.2f && Math.random() < me.general.aiNullify;
+        return h > 2.2f && rng.nextDouble() < me.general.aiNullify;
     }
 
     /** 是否愿意对 target 使用【桃】救命 */
-    public static boolean shouldSaveWithPeach(PlayerState[] players, PlayerState me, PlayerState dying) {
+    public static boolean shouldSaveWithPeach(PlayerState[] players, PlayerState me, PlayerState dying, java.util.Random rng) {
         if (me.seat == dying.seat) return true;
         if (me.role == Role.LOYAL && dying.role == Role.LORD) return true;
         if (me.role == Role.SPY) {
-            int alive = 0;
-            for (PlayerState ps : players) if (ps.alive) alive++;
+            int alive = aliveCount(players);
             return dying.role == Role.LORD && alive >= 3;
         }
-        return hostility(players, me, dying) < -1.2f && Math.random() < me.general.aiPeach;
+        return hostility(players, me, dying) < -1.2f && rng.nextDouble() < me.general.aiPeach;
     }
 
     /** 弃牌阶段按保留价值从低到高排序（值越低越先弃） */

@@ -5,13 +5,14 @@ import android.os.Bundle;
 import androidx.appcompat.app.AppCompatActivity;
 
 /**
- * 墨弈游廊 —— 原生安卓精选小游戏大厅（竖屏）。
+ * 星图游廊 —— 原生安卓精选小游戏大厅（竖屏），集成宝塔服务器应用内更新检查。
  */
 public class LobbyActivity extends AppCompatActivity {
     private GamePrefs prefs;
     private GameAudio audio;
     private GameHaptics haptics;
     private LobbyView lobbyView;
+    private UpdateProvider.Checker updateChecker;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -21,6 +22,10 @@ public class LobbyActivity extends AppCompatActivity {
         audio = new GameAudio(this, prefs);
         haptics = new GameHaptics(this, prefs);
         lobbyView = new LobbyView(this, prefs, audio, haptics, target -> {
+            if ("update".equals(target)) {
+                if (updateChecker != null) updateChecker.checkManual();
+                return;
+            }
             Intent intent;
             if ("card".equals(target)) {
                 intent = new Intent(this, CardGameActivity.class);
@@ -33,6 +38,11 @@ public class LobbyActivity extends AppCompatActivity {
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         });
         setContentView(lobbyView);
+
+        updateChecker = new UpdateProvider.Checker(this, (available, latestVer) -> {
+            if (lobbyView != null) lobbyView.setUpdateBadge(available, latestVer);
+        });
+        updateChecker.checkSilent();
     }
 
     @Override
@@ -40,6 +50,7 @@ public class LobbyActivity extends AppCompatActivity {
         super.onResume();
         UiUtil.enableImmersive(this, false);
         if (lobbyView != null) lobbyView.resume();
+        if (updateChecker != null) updateChecker.onResume();
     }
 
     @Override
@@ -50,6 +61,7 @@ public class LobbyActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (updateChecker != null) updateChecker.destroy();
         if (audio != null) audio.release();
         super.onDestroy();
     }

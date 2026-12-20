@@ -74,34 +74,65 @@ def make_xuan_paper() -> None:
 
 
 def make_desk_wood() -> None:
-    rng = random.Random(77)
+    rng = random.Random(2027)
     w, h = 1280, 720
-    img = Image.new("RGBA", (w, h), (13, 21, 37, 255))
+    img = Image.new("RGBA", (w, h), (11, 18, 31, 255))
     px = img.load()
     for y in range(h):
         yf = y / h
+        vy = (yf - 0.46) * 1.45
         for x in range(w):
             xf = x / w
-            # 单幅全屏深空星云渐变（零平铺接缝！低饱和绒蓝+暗青+极克制暖金星尘）
-            dx1, dy1 = xf - 0.24, yf - 0.30
-            dx2, dy2 = xf - 0.78, yf - 0.72
-            dx3, dy3 = xf - 0.52, yf - 0.45
-            neb1 = math.exp(-(dx1 * dx1 * 7.5 + dy1 * dy1 * 9.0))
-            neb2 = math.exp(-(dx2 * dx2 * 6.5 + dy2 * dy2 * 8.5))
-            core = math.exp(-(dx3 * dx3 * 5.0 + dy3 * dy3 * 5.5))
-            dither = rng.randint(-2, 2)
-            r = max(8, min(60, int(10 + core * 12 + neb1 * 10 + neb2 * 24 + dither)))
-            g = max(12, min(72, int(16 + core * 22 + neb1 * 28 + neb2 * 18 + dither)))
-            b = max(22, min(98, int(30 + core * 34 + neb1 * 42 + neb2 * 16 + dither)))
+            vx = (xf - 0.50) * 1.35
+            # 复古星图航海台：沉静深靛底色 + 对角斜向淡星河带 + 极克制暖金中心罗盘柔光 + 边缘暗角
+            vig = math.exp(-(vx * vx + vy * vy) * 0.62)
+            band_d = (xf * 0.68 + yf * 0.72) - 0.68
+            band = math.exp(-(band_d * band_d) * 16.0) * (0.55 + 0.45 * math.sin(xf * 9.5 - yf * 6.0))
+            dx1, dy1 = xf - 0.20, yf - 0.26
+            dx2, dy2 = xf - 0.80, yf - 0.74
+            neb1 = math.exp(-(dx1 * dx1 * 6.5 + dy1 * dy1 * 8.5))
+            neb2 = math.exp(-(dx2 * dx2 * 7.0 + dy2 * dy2 * 8.0))
+            # 极轻微铜版纸颗粒纹理，去塑料渐变感
+            grain = rng.randint(-3, 3)
+            r = max(7, min(58, int((8 + vig * 10 + band * 12 + neb1 * 7 + neb2 * 18) + grain)))
+            g = max(11, min(68, int((13 + vig * 16 + band * 19 + neb1 * 21 + neb2 * 14) + grain)))
+            b = max(19, min(92, int((22 + vig * 28 + band * 26 + neb1 * 32 + neb2 * 12) + grain)))
             px[x, y] = (r, g, b, 255)
     ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(ov)
-    for _ in range(180):
+    d = ImageDraw.Draw(ov, "RGBA")
+    # 极淡古天文图经纬大弧线（蚀刻黄铜质感，低透明不喧宾夺主）
+    cx, cy = w * 0.50, h * 0.43
+    for rad in (260, 390, 540):
+        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), outline=(209, 165, 92, 16), width=1)
+    for deg in range(0, 360, 30):
+        a = math.radians(deg)
+        d.line((cx + math.cos(a) * 170, cy + math.sin(a) * 170,
+                cx + math.cos(a) * 620, cy + math.sin(a) * 620),
+               fill=(185, 160, 118, 12), width=1)
+    # 细碎星尘群与少量十字星芒
+    for _ in range(260):
         x, y = rng.randrange(w), rng.randrange(h)
-        al = rng.randint(45, 165)
-        col = rng.choice([(245, 240, 224, al), (190, 222, 248, al), (252, 220, 168, al)])
-        rad = 1 if rng.random() < 0.84 else 2
-        d.ellipse((x, y, x + rad, y + rad), fill=col)
+        al = rng.randint(36, 150)
+        col = rng.choice([(244, 237, 218, al), (192, 219, 240, al), (240, 206, 146, al)])
+        p = rng.random()
+        if p < 0.78:
+            d.point((x, y), fill=col)
+        elif p < 0.96:
+            d.ellipse((x, y, x + 2, y + 2), fill=col)
+        else:
+            d.line((x - 4, y, x + 4, y), fill=(248, 232, 194, min(200, al + 35)), width=1)
+            d.line((x, y - 4, x, y + 4), fill=(248, 232, 194, min(200, al + 35)), width=1)
+            d.ellipse((x - 1, y - 1, x + 1, y + 1), fill=(255, 250, 236, 220))
+    # 极克制星座连线（左侧与右下）
+    constellations = [
+        [(130, 140), (196, 112), (262, 152), (310, 118)],
+        [(980, 480), (1048, 444), (1120, 476), (1168, 424)],
+    ]
+    for pts in constellations:
+        for i in range(len(pts) - 1):
+            d.line((pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]), fill=(209, 173, 108, 28), width=1)
+        for px0, py0 in pts:
+            d.ellipse((px0 - 2, py0 - 2, px0 + 2, py0 + 2), fill=(248, 234, 202, 165))
     img = Image.alpha_composite(img, ov)
     save_img(img, "tex_desk_wood")
     save_img(img, "tex_deep_space")
@@ -504,21 +535,22 @@ def gen_sounds() -> None:
             buf[i] += (math.sin(math.tau * f * t) + 0.25 * math.sin(math.tau * f * 2 * t)) * env_ad(t, 0.005, 0.28) * 0.35
     save_wav("sfx_win", buf)
 
-    # 16. 脉冲激光（清脆下降扫频）
-    n = int(SR * 0.22)
+    # 16. 主炮光束（厚重瞬态聚能 + 低频炮尾）
+    n = int(SR * 0.26)
     save_wav("sfx_laser", [
-        (math.sin(math.tau * (1080 * math.exp(-((i / SR) * 10.5)) + 160) * (i / SR)) * 0.72
-         + math.sin(math.tau * 220 * (i / SR)) * 0.22
-         + rng.uniform(-1, 1) * 0.25 * env_ad(i / SR, 0.001, 0.02))
-        * env_ad(i / SR, 0.002, 0.065)
+        (math.sin(math.tau * (960 * math.exp(-((i / SR) * 11.5)) + 118) * (i / SR)) * 0.68
+         + math.sin(math.tau * (185 * math.exp(-((i / SR) * 6.5)) + 58) * (i / SR)) * 0.36
+         + rng.uniform(-1, 1) * 0.28 * env_ad(i / SR, 0.001, 0.022))
+        * env_ad(i / SR, 0.002, 0.075)
         for i in range(n)
     ])
 
-    # 17. 能量偏转护盾（空灵共振）
-    n = int(SR * 0.26)
+    # 17. 护盾晶格共振（双频泛音偏转）
+    n = int(SR * 0.28)
     save_wav("sfx_shield", [
-        (math.sin(math.tau * (420 + 260 * (i / n)) * (i / SR)) * 0.55
-         + math.sin(math.tau * 840 * (i / SR)) * 0.30)
+        (math.sin(math.tau * (392 + 240 * (i / n)) * (i / SR)) * 0.50
+         + math.sin(math.tau * (784 + 180 * (i / n)) * (i / SR)) * 0.28
+         + math.sin(math.tau * 1176 * (i / SR)) * 0.14 * env_ad(i / SR, 0.01, 0.08))
         * math.sin((i / n) * math.pi)
         for i in range(n)
     ])

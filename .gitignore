@@ -11,5 +11,9 @@ android/app/build/
 *.aab
 *.keystore
 *.jks
+*.p12
+*signing*.properties
+keystore.properties
+dist/
 __pycache__/
 *.pyc

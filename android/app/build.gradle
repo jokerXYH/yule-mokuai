@@ -2,6 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+def signingProps = new Properties()
+def localSigningFile = new File(System.getProperty("user.home"), ".android/yule-mokuai-signing.properties")
+if (localSigningFile.exists()) {
+    localSigningFile.withInputStream { signingProps.load(it) }
+}
+def releaseStoreFilePath = System.getenv("YULE_KEYSTORE_FILE") ?: signingProps.getProperty("storeFile")
+def releaseStorePassword = System.getenv("YULE_KEYSTORE_PASS") ?: signingProps.getProperty("storePassword")
+def releaseKeyAlias = System.getenv("YULE_KEY_ALIAS") ?: signingProps.getProperty("keyAlias")
+def releaseKeyPassword = System.getenv("YULE_KEY_PASS") ?: signingProps.getProperty("keyPassword")
+def hasReleaseSigning = releaseStoreFilePath && new File(releaseStoreFilePath).exists() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
 android {
     namespace 'com.yulemokuai.game'
     compileSdk 34
@@ -10,8 +21,26 @@ android {
         applicationId "com.yulemokuai.game"
         minSdk 24
         targetSdk 34
-        versionCode 20
-        versionName "2.0.0"
+        versionCode 22
+        versionName "2.2.0"
+        buildConfigField "String", "UPDATE_BASE_URL", '"https://jokerx.top/downloads/yule-mokuai/"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStoreFilePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
+        }
     }
 
     buildTypes {
@@ -19,7 +48,7 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
         }
         debug {
             debuggable true

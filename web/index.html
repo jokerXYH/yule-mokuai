@@ -16,10 +16,10 @@
   <section id="view-lobby" class="view">
     <header class="lobby-header">
       <div class="brand">
-        <span class="seal-mark">弈</span>
+        <img class="brand-emblem" src="assets/icon_192.png" alt="星图游廊" />
         <div>
           <h1>星图游廊</h1>
-          <small>原生安卓版 · 深空奇幻预览</small>
+          <small>原生安卓 v2.2.0 · 深空奇幻预览</small>
         </div>
       </div>
       <div class="header-actions">
@@ -34,22 +34,20 @@
       <div class="hero-left">
         <span class="tag-pill">横屏 · 四舰局</span>
         <h2 id="card-title-lobby">星海四舰</h2>
-        <p>船长·双叛·独行客 · 十艘原创战舰<br/>深空奇幻开局 · 连贯招式与特效</p>
+        <p>旗舰·叛军·独行客 · 十艘特性战舰<br/>一分钟直观上手 · 复古星图与多层次特效</p>
         <button class="cta-btn">启航对弈 ▸</button>
       </div>
       <div class="hero-fan" aria-hidden="true">
-        <div class="mini-card mc-left"><b>盾</b><i>避</i></div>
-        <div class="mini-card mc-right"><b>修</b><i>济</i></div>
-        <div class="mini-card mc-center"><b>击</b><i>脉</i></div>
+        <div class="mini-card mc-left"><b>盾</b><i>挡</i></div>
+        <div class="mini-card mc-right"><b>炮</b><i>击</i></div>
+        <img class="hero-emblem" src="assets/emblem_card.png" alt="" />
       </div>
     </div>
 
     <div class="sub-grid">
       <button class="sub-card sub-gems" id="open-gems">
-        <div class="gem-trio" aria-hidden="true">
-          <img src="assets/gem_2.png" class="gt-l" alt="" />
-          <img src="assets/gem_0.png" class="gt-c" alt="" />
-          <img src="assets/gem_1.png" class="gt-r" alt="" />
+        <div class="sub-emblem" aria-hidden="true">
+          <img src="assets/emblem_gems.png" alt="" />
         </div>
         <h3>琉璃消消</h3>
         <small>点消 + 滑换双模式</small>
@@ -57,8 +55,8 @@
       </button>
 
       <button class="sub-card sub-color" id="open-color">
-        <div class="tile-quartet" aria-hidden="true">
-          <i></i><i></i><i></i><i class="tq-odd"></i>
+        <div class="sub-emblem" aria-hidden="true">
+          <img src="assets/emblem_color.png" alt="" />
         </div>
         <h3>窑彩辨色</h3>
         <small>釉面瓷砖 · 限时/禅意</small>
@@ -144,6 +142,10 @@
   <script src="gems.js"></script>
   <script src="colors.js"></script>
   <script src="card_data.js"></script>
+  <script src="card_art.js"></script>
+  <script src="vendor/pixi.min.js"></script>
+  <script src="pixi_vfx.js"></script>
+  <script src="card_fx.js"></script>
   <script src="card_game.js"></script>
   <script src="app.js"></script>
 </body>

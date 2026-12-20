@@ -1,14 +1,19 @@
 {
-  "name": "墨弈游廊 · 原生手游预览",
-  "short_name": "墨弈游廊",
+  "name": "星图游廊 · 原生手游预览",
+  "short_name": "星图游廊",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f2ece0",
-  "theme_color": "#f2ece0",
+  "theme_color": "#0d1a2e",
   "icons": [
     {
       "src": "assets/icon_192.png",
       "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon_512.png",
+      "sizes": "512x512",
       "type": "image/png"
     }
   ]

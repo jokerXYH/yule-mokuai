@@ -1,18 +1,26 @@
 package com.yulemokuai.game;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 
 import com.yulemokuai.game.CardTypes.CardInst;
+import com.yulemokuai.game.CardTypes.CardKind;
 import com.yulemokuai.game.CardTypes.FxEvent;
 import com.yulemokuai.game.CardTypes.PlayerState;
 import com.yulemokuai.game.CardTypes.SkillDef;
@@ -20,18 +28,36 @@ import com.yulemokuai.game.CardTypes.SkillDef;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /**
- * 星海四舰 —— 原生安卓横屏深空奇幻策略卡牌渲染与编排式特效引擎。
- * 背景：深空绒蓝星云 + 闪烁星辰 + 简约黄铜星盘环 + 10 款极简飞船模型。
- * 特效：编排式中央卡牌展示、脉冲激光、护盾六边阵、流星雨、引力波、日冕火环、牵引光束、相位跃迁、超载电弧、顿帧震屏。
+ * 星海四舰 —— 原生安卓横屏复古星图策略卡牌渲染、动态立体飞船骨骼与多阶段特殊卡牌特效引擎。
  */
 public class CardGameView extends View implements Choreographer.FrameCallback {
     private static final class Star {
         float x, y, r, phase, speed;
+        boolean cross;
         int col;
+    }
+
+    /** 单艘动态飞船的物理姿态、转向、后坐力、受击击退、闪避残影与战损状态 */
+    private static final class ShipRig {
+        float baseAngle;       // 默认星阵朝向（弧度）
+        float curAngle;        // 当前实时朝向（弧度）
+        float targetAngle;     // 目标瞄准朝向
+        float aimHold;         // 瞄准维持倒计时
+        float ox, oy;          // 物理位移偏移（击退/后坐力/闪避）
+        float vx, vy;          // 弹簧回位速度
+        float tilt, tiltVel;   // 受击偏斜角与角速度
+        float hitFlash;        // 受击白炽闪帧强度 [0..1]
+        float fireGlow;        // 开火炮口余辉
+        float smokeTimer;      // 低耐久战损烟尘计时
+        float destroyT;        // 坠毁解体进度 [0..1]
+        boolean destroying;
+        final List<float[]> ghosts = new ArrayList<>(); // 闪避残影 [x, y, ang, alpha]
     }
 
     private static final class ShowcaseFx {
@@ -41,28 +67,97 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         int col;
     }
 
+    private static final class SplitCardFx {
+        CardInst card;
+        float x, y, life, maxLife;
+    }
+
+    private static final class AnchorDropFx {
+        float x, y, life, maxLife;
+    }
+
+    private static final class RadarRaidFx {
+        float cx, cy, maxR, life, maxLife;
+        final float[] squadX = new float[3], squadY = new float[3], squadVx = new float[3], squadVy = new float[3];
+    }
+
+    private static final class GardenArrayFx {
+        float cx, cy, life, maxLife;
+    }
+
+    private static final class ScanRingFx {
+        float x, y, life, maxLife;
+    }
+
+    private static final class DelayedBlast {
+        float x, y, delay, r;
+        int col;
+        boolean big;
+        DelayedBlast(float x, float y, float delay, float r, int col, boolean big) {
+            this.x = x; this.y = y; this.delay = delay; this.r = r; this.col = col; this.big = big;
+        }
+    }
+
+    private static final class FloatNumFx {
+        float x, y, vx, vy, life, maxLife;
+        String text;
+        int col;
+        FloatNumFx(float x, float y, float vx, float vy, String text, int col, float maxLife) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.text = text; this.col = col;
+            this.life = maxLife; this.maxLife = maxLife;
+        }
+    }
+
     private static final class BeamFx {
         float x1, y1, x2, y2, life, maxLife, width;
         int col;
-        int kind; // 0=激光 1=牵引 2=对撞 3=火环 4=电弧
+        int kind; // 0=主炮 1=牵引 2=对射 3=烈焰 4=蓄能重炮 5=反制射线 6=重炮双联
         BeamFx(float x1, float y1, float x2, float y2, float width, float maxLife, int col, int kind) {
             this.x1 = x1; this.y1 = y1; this.x2 = x2; this.y2 = y2;
             this.width = width; this.life = maxLife; this.maxLife = maxLife; this.col = col; this.kind = kind;
         }
     }
 
+    private static final class MissileFx {
+        float x0, y0, cx, cy, x1, y1, t, dur, hoverT;
+        int col;
+        final List<PointF> trail = new ArrayList<>();
+        MissileFx(float x0, float y0, float cx, float cy, float x1, float y1, float dur, int col) {
+            this.x0 = x0; this.y0 = y0; this.cx = cx; this.cy = cy;
+            this.x1 = x1; this.y1 = y1; this.dur = dur; this.col = col;
+            this.hoverT = 0.08f;
+        }
+    }
+
+    private static final class ArcFx {
+        final float[] xs, ys;
+        float life, maxLife;
+        int col;
+        ArcFx(float[] xs, float[] ys, int col, float maxLife) {
+            this.xs = xs; this.ys = ys; this.col = col; this.life = maxLife; this.maxLife = maxLife;
+        }
+    }
+
+    private static final class FlashFx {
+        float x, y, r, life, maxLife;
+        int col;
+        FlashFx(float x, float y, float r, float maxLife, int col) {
+            this.x = x; this.y = y; this.r = r; this.life = maxLife; this.maxLife = maxLife; this.col = col;
+        }
+    }
+
     private static final class MeteorFx {
-        float x, y, vx, vy, len, life, maxLife;
+        float x, y, vx, vy, len, w, life, maxLife;
         int col;
     }
 
     private static final class WaveFx {
-        float x, y, r0, r1, life, maxLife;
+        float x, y, r0, r1, life, maxLife, aimAngle;
         int col;
-        boolean hex;
-        WaveFx(float x, float y, float r0, float r1, float maxLife, int col, boolean hex) {
+        int mode; // 0=burst 1=hex 2=lock 3=portal 4=radar 5=shieldArc
+        WaveFx(float x, float y, float r0, float r1, float maxLife, int col, int mode, float aimAngle) {
             this.x = x; this.y = y; this.r0 = r0; this.r1 = r1;
-            this.life = maxLife; this.maxLife = maxLife; this.col = col; this.hex = hex;
+            this.life = maxLife; this.maxLife = maxLife; this.col = col; this.mode = mode; this.aimAngle = aimAngle;
         }
     }
 
@@ -85,11 +180,12 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
     }
 
     private static final class Spark {
-        float x, y, vx, vy, sz, life, maxLife;
+        float x, y, vx, vy, sz, life, maxLife, rot, vrot;
         int col;
-        Spark(float x, float y, float vx, float vy, float sz, float maxLife, int col) {
+        int kind; // 0=spark 1=diamond 2=shard 3=smoke
+        Spark(float x, float y, float vx, float vy, float sz, float maxLife, float rot, float vrot, int col, int kind) {
             this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.sz = sz;
-            this.life = maxLife; this.maxLife = maxLife; this.col = col;
+            this.life = maxLife; this.maxLife = maxLife; this.rot = rot; this.vrot = vrot; this.col = col; this.kind = kind;
         }
     }
 
@@ -98,12 +194,15 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         RectF rect = new RectF();
     }
 
-    private static final int SKY_BG = 0xFF0E1626;
+    private static final int SKY_BG = 0xFF0B121F;
     private static final int CARD_IVORY = 0xFFF5EFE2;
-    private static final int BRASS = 0xFFD19335;
-    private static final int CYAN = 0xFF5FB8D4;
-    private static final int EMERALD = 0xFF4EB285;
-    private static final int CORAL = 0xFFD95843;
+    private static final int IVORY_DIM = 0xFFD8CFBD;
+    private static final int BRASS = 0xFFD49A38;
+    private static final int BRASS_SOFT = 0xFFE7C67D;
+    private static final int CYAN = 0xFF56B0CC;
+    private static final int EMERALD = 0xFF4AAD82;
+    private static final int CORAL = 0xFFCF4E3D;
+    private static final int AMBER = 0xFFE0873B;
 
     private final GamePrefs prefs;
     private final GameAudio audio;
@@ -111,27 +210,51 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
     private final Runnable onBack;
     private final Random rng = new Random();
 
-    private final android.graphics.Bitmap spaceBmp;
+    private final Bitmap spaceBmp;
+    private final Map<String, Bitmap> shipBmps = new HashMap<>();
+    private final VfxRenderer vfxRenderer;
+    private final VfxRenderer.CoordProvider vfxCoords = new VfxRenderer.CoordProvider() {
+        @Override public PointF shipCenter(int seat) { return shipPos(seat); }
+        @Override public float shipAngle(int seat) { return (seat >= 0 && seat < 4) ? rigs[seat].curAngle : 0f; }
+        @Override public float shipSize(int seat) { return (seat >= 0 && seat < 4) ? shipSizes[seat] : 96f * dp(); }
+    };
     private final Paint spacePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private CardEngine engine;
-    private final Star[] stars = new Star[52];
+    private final Star[] stars = new Star[60];
     private final RectF[] seatRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+    private final PointF[] shipAnchors = {new PointF(), new PointF(), new PointF(), new PointF()};
+    private final float[] shipSizes = new float[4];
+    private final ShipRig[] rigs = {new ShipRig(), new ShipRig(), new ShipRig(), new ShipRig()};
+
     private final List<HandSlot> handSlots = new ArrayList<>();
     private final List<FlyingCard> flying = new ArrayList<>();
     private final List<BeamFx> beams = new ArrayList<>();
+    private final List<MissileFx> missiles = new ArrayList<>();
+    private final List<ArcFx> arcs = new ArrayList<>();
+    private final List<FlashFx> flashes = new ArrayList<>();
     private final List<WaveFx> waves = new ArrayList<>();
     private final List<MeteorFx> meteors = new ArrayList<>();
     private final List<StampFx> stamps = new ArrayList<>();
     private final List<Spark> sparks = new ArrayList<>();
+    private final List<SplitCardFx> splitCards = new ArrayList<>();
+    private final List<AnchorDropFx> anchorDrops = new ArrayList<>();
+    private final List<RadarRaidFx> radarRaids = new ArrayList<>();
+    private final List<GardenArrayFx> gardenArrays = new ArrayList<>();
+    private final List<ScanRingFx> scanRings = new ArrayList<>();
+    private final List<DelayedBlast> delayedBlasts = new ArrayList<>();
+    private final List<FloatNumFx> floatNums = new ArrayList<>();
     private final Deque<FxEvent> pacedQueue = new ArrayDeque<>();
     private ShowcaseFx showcase = null;
+    private float skyDim = 0f;
 
     private final RectF btnBack = new RectF();
+    private final RectF btnLog = new RectF();
+    private final RectF btnRules = new RectF();
     private final RectF btnReset = new RectF();
     private final RectF btnSpeed = new RectF();
-    private final RectF btnLog = new RectF();
     private final RectF btnSkill = new RectF();
     private final RectF btnPlay = new RectF();
     private final RectF btnEnd = new RectF();
@@ -143,8 +266,10 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
     private CardInst selectedCard = null;
     private boolean skillMode = false;
     private boolean showLog = false;
+    private boolean showRules = false;
     private boolean fastSpeed = false;
     private boolean resultRecorded = false;
+    private int inspectSeat = -1;
     private float aiTimer = 0.7f;
     private float fxBeat = 0f;
     private float hitstop = 0f;
@@ -161,25 +286,59 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         this.audio = audio;
         this.haptics = haptics;
         this.onBack = onBack;
-        spaceBmp = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), R.drawable.tex_deep_space);
+        spaceBmp = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.tex_deep_space);
+        loadShipSprites(ctx);
+        vfxRenderer = new VfxRenderer(ctx);
         for (int i = 0; i < stars.length; i++) {
             Star s = new Star();
             s.x = rng.nextFloat(); s.y = rng.nextFloat();
-            s.r = 0.8f + rng.nextFloat() * 1.9f;
+            s.r = 0.8f + rng.nextFloat() * 1.8f;
             s.phase = rng.nextFloat() * 6.28f;
-            s.speed = 1.2f + rng.nextFloat() * 2.6f;
-            s.col = i % 5 == 0 ? 0xFFF7D59C : (i % 3 == 0 ? 0xFFBDE3F7 : 0xFFF5F1E6);
+            s.speed = 0.9f + rng.nextFloat() * 2.1f;
+            s.cross = (i % 11 == 0);
+            s.col = i % 5 == 0 ? 0xFFF2CF94 : (i % 3 == 0 ? 0xFFBDDAF0 : 0xFFF4EEE0);
             stars[i] = s;
         }
         setLayerType(LAYER_TYPE_HARDWARE, null);
         startNewMatch();
     }
 
+    private void loadShipSprites(Context ctx) {
+        String[] keys = {"cruiser", "striker", "recon", "carrier", "blade", "interceptor", "tender", "corona", "medic", "dread"};
+        int[] ids = {
+            R.drawable.ship_cruiser, R.drawable.ship_striker, R.drawable.ship_recon, R.drawable.ship_carrier, R.drawable.ship_blade,
+            R.drawable.ship_interceptor, R.drawable.ship_tender, R.drawable.ship_corona, R.drawable.ship_medic, R.drawable.ship_dread
+        };
+        for (int i = 0; i < keys.length; i++) {
+            shipBmps.put(keys[i], BitmapFactory.decodeResource(ctx.getResources(), ids[i]));
+        }
+    }
+
+    private void resetRigs() {
+        float[] baseAngles = {(float) Math.toRadians(-24), (float) Math.PI, (float) (Math.PI * 0.5), 0f};
+        for (int i = 0; i < 4; i++) {
+            ShipRig r = rigs[i];
+            r.baseAngle = baseAngles[i];
+            r.curAngle = baseAngles[i];
+            r.targetAngle = baseAngles[i];
+            r.aimHold = 0f; r.ox = 0f; r.oy = 0f; r.vx = 0f; r.vy = 0f;
+            r.tilt = 0f; r.tiltVel = 0f; r.hitFlash = 0f; r.fireGlow = 0f;
+            r.smokeTimer = 0f; r.destroyT = 0f; r.destroying = false;
+            r.ghosts.clear();
+        }
+    }
+
     private void startNewMatch() {
         engine = new CardEngine(System.nanoTime(), false);
         selectedCard = null; skillMode = false; resultRecorded = false;
-        flying.clear(); beams.clear(); waves.clear(); meteors.clear();
-        stamps.clear(); sparks.clear(); pacedQueue.clear(); showcase = null;
+        inspectSeat = -1; showRules = false; skyDim = 0f;
+        flying.clear(); beams.clear(); missiles.clear(); arcs.clear(); flashes.clear();
+        waves.clear(); meteors.clear(); stamps.clear(); sparks.clear();
+        splitCards.clear(); anchorDrops.clear(); radarRaids.clear();
+        gardenArrays.clear(); scanRings.clear(); delayedBlasts.clear(); floatNums.clear();
+        pacedQueue.clear(); showcase = null;
+        if (vfxRenderer != null) vfxRenderer.clear();
+        resetRigs();
         aiTimer = 0.75f; fxBeat = 0f;
         audio.card();
     }
@@ -204,57 +363,157 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
 
     private void layoutTable(int w, int h) {
         if (w <= 0 || h <= 0) return;
+        if (vfxRenderer != null) vfxRenderer.setViewport(w, h);
         float dp = dp();
-        float lx = Math.max(leftInset + 10f * dp, 14f * dp);
-        float rx = w - Math.max(rightInset + 10f * dp, 14f * dp);
-        float ty = Math.max(topInset + 8f * dp, 10f * dp);
-        float by = h - Math.max(bottomInset + 8f * dp, 10f * dp);
+        float lx = Math.max(leftInset + 8f * dp, 12f * dp);
+        float rx = w - Math.max(rightInset + 8f * dp, 12f * dp);
+        float ty = Math.max(topInset + 6f * dp, 8f * dp);
+        float by = h - Math.max(bottomInset + 6f * dp, 8f * dp);
 
-        btnBack.set(lx, ty, lx + 64f * dp, ty + 30f * dp);
-        btnLog.set(btnBack.right + 6f * dp, ty, btnBack.right + 56f * dp, ty + 30f * dp);
-        btnReset.set(rx - 54f * dp, ty, rx, ty + 30f * dp);
-        btnSpeed.set(btnReset.left - 6f * dp - 48f * dp, ty, btnReset.left - 6f * dp, ty + 30f * dp);
+        btnBack.set(lx, ty, lx + 58f * dp, ty + 28f * dp);
+        btnLog.set(btnBack.right + 5f * dp, ty, btnBack.right + 53f * dp, ty + 28f * dp);
+        btnRules.set(btnLog.right + 5f * dp, ty, btnLog.right + 53f * dp, ty + 28f * dp);
+        btnReset.set(rx - 50f * dp, ty, rx, ty + 28f * dp);
+        btnSpeed.set(btnReset.left - 5f * dp - 44f * dp, ty, btnReset.left - 5f * dp, ty + 28f * dp);
 
-        float sideW = Math.min(138f * dp, (rx - lx) * 0.175f);
-        float sideH = Math.min(134f * dp, (by - ty) * 0.37f);
-        float topW = Math.min(248f * dp, (rx - lx) * 0.35f);
-        float topH = Math.min(76f * dp, (by - ty) * 0.22f);
+        float sideW = Math.min(126f * dp, (rx - lx) * 0.155f);
+        float sideH = Math.min(124f * dp, (by - ty) * 0.34f);
+        float topW = Math.min(256f * dp, (rx - lx) * 0.34f);
+        float topH = Math.min(62f * dp, (by - ty) * 0.175f);
 
-        seatRects[2].set((lx + rx - topW) / 2f, ty + 2f * dp, (lx + rx + topW) / 2f, ty + 2f * dp + topH);
-        seatRects[3].set(lx, (ty + by - sideH) / 2f - 10f * dp, lx + sideW, (ty + by + sideH) / 2f - 10f * dp);
-        seatRects[1].set(rx - sideW, (ty + by - sideH) / 2f - 10f * dp, rx, (ty + by + sideH) / 2f - 10f * dp);
+        seatRects[2].set((lx + rx - topW) / 2f, ty + 1f * dp, (lx + rx + topW) / 2f, ty + 1f * dp + topH);
+        float sideTop = ty + (by - ty) * 0.22f;
+        seatRects[3].set(lx, sideTop, lx + sideW, sideTop + sideH);
+        seatRects[1].set(rx - sideW, sideTop, rx, sideTop + sideH);
 
-        float meW = Math.min(188f * dp, (rx - lx) * 0.24f);
-        float meH = Math.min(118f * dp, (by - ty) * 0.33f);
+        float meW = Math.min(188f * dp, (rx - lx) * 0.235f);
+        float meH = Math.min(108f * dp, (by - ty) * 0.30f);
         seatRects[0].set(lx, by - meH, lx + meW, by);
 
-        btnSkill.set(lx, seatRects[0].top - 34f * dp, lx + 94f * dp, seatRects[0].top - 5f * dp);
+        // 4 艘实体动态飞船的独立太空停泊航位（大尺寸、开阔无遮挡）
+        float baseShip = Math.min(76f * dp, Math.min((rx - lx) * 0.105f, (by - ty) * 0.21f));
+        shipSizes[0] = baseShip * 1.06f;
+        shipSizes[1] = baseShip;
+        shipSizes[2] = baseShip * 0.96f;
+        shipSizes[3] = baseShip;
 
-        float actW = Math.min(94f * dp, (rx - lx) * 0.128f);
-        btnEnd.set(rx - actW, by - 40f * dp, rx, by);
-        btnPlay.set(rx - actW, by - 88f * dp, rx, by - 48f * dp);
-        btnPass.set(rx - actW, by - 88f * dp, rx, by - 48f * dp);
+        shipAnchors[0].set(seatRects[0].right - baseShip * 0.34f, seatRects[0].top - baseShip * 0.56f);
+        shipAnchors[1].set(seatRects[1].left - baseShip * 0.62f, seatRects[1].centerY());
+        shipAnchors[2].set(seatRects[2].centerX(), seatRects[2].bottom + baseShip * 0.52f);
+        shipAnchors[3].set(seatRects[3].right + baseShip * 0.62f, seatRects[3].centerY());
+
+        btnSkill.set(lx, seatRects[0].top - 32f * dp, lx + 96f * dp, seatRects[0].top - 4f * dp);
+
+        float actW = Math.min(92f * dp, (rx - lx) * 0.125f);
+        btnEnd.set(rx - actW, by - 38f * dp, rx, by);
+        btnPlay.set(rx - actW, by - 84f * dp, rx, by - 46f * dp);
+        btnPass.set(rx - actW, by - 84f * dp, rx, by - 46f * dp);
 
         float mw = Math.min(390f * dp, (rx - lx) * 0.65f);
-        float mh = 220f * dp;
+        float mh = 224f * dp;
         modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
         modalRetry.set(modalRect.left + 28f * dp, modalRect.bottom - 54f * dp, modalRect.centerX() - 8f * dp, modalRect.bottom - 16f * dp);
         modalHome.set(modalRect.centerX() + 8f * dp, modalRect.bottom - 54f * dp, modalRect.right - 28f * dp, modalRect.bottom - 16f * dp);
     }
 
-    private PointF seatCenter(int seat) {
-        if (seat < 0 || seat >= 4) return new PointF(getWidth() / 2f, getHeight() * 0.43f);
-        return new PointF(seatRects[seat].centerX(), seatRects[seat].centerY());
+    /** 获取战舰实体实时中心（含悬浮微动与击退位移） */
+    private PointF shipPos(int seat) {
+        if (seat < 0 || seat >= 4) return new PointF(getWidth() / 2f, getHeight() * 0.46f);
+        float dp = dp();
+        float hx = (float) Math.cos(animTime * 1.45f + seat * 2.1f) * 2.2f * dp;
+        float hy = (float) Math.sin(animTime * 2.15f + seat * 1.7f) * 4.2f * dp;
+        return new PointF(shipAnchors[seat].x + hx + rigs[seat].ox, shipAnchors[seat].y + hy + rigs[seat].oy);
     }
 
-    private void burstSparks(float x, float y, int col, int count, float mul) {
+    /** 计算飞船炮口世界坐标 */
+    private PointF muzzlePos(int seat, float lateralOffset) {
+        PointF c = shipPos(seat);
+        if (seat < 0 || seat >= 4) return c;
+        float r = shipSizes[seat] * 0.42f;
+        float a = rigs[seat].curAngle;
+        float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
+        return new PointF(c.x + cos * r - sin * lateralOffset, c.y + sin * r + cos * lateralOffset);
+    }
+
+    private void aimShipAt(int seat, PointF target, float holdSec) {
+        if (seat < 0 || seat >= 4) return;
+        PointF c = shipPos(seat);
+        rigs[seat].targetAngle = (float) Math.atan2(target.y - c.y, target.x - c.x);
+        rigs[seat].aimHold = Math.max(rigs[seat].aimHold, holdSec);
+    }
+
+    private void applyShipRecoil(int seat, PointF target, float strength) {
+        if (seat < 0 || seat >= 4) return;
+        PointF c = shipPos(seat);
+        float ang = (float) Math.atan2(target.y - c.y, target.x - c.x);
+        rigs[seat].vx -= (float) Math.cos(ang) * strength;
+        rigs[seat].vy -= (float) Math.sin(ang) * strength;
+        rigs[seat].fireGlow = 1f;
+    }
+
+    private void applyShipHit(int seat, PointF fromPt, float power) {
+        if (seat < 0 || seat >= 4) return;
+        PointF c = shipPos(seat);
+        float ang = (float) Math.atan2(c.y - fromPt.y, c.x - fromPt.x);
+        rigs[seat].vx += (float) Math.cos(ang) * power;
+        rigs[seat].vy += (float) Math.sin(ang) * power;
+        rigs[seat].tiltVel += (rng.nextBoolean() ? 1f : -1f) * 9.5f;
+        rigs[seat].hitFlash = 1f;
+    }
+
+    private void applyShipDodge(int seat, PointF fromPt) {
+        if (seat < 0 || seat >= 4) return;
+        PointF c = shipPos(seat);
+        float ang = (float) Math.atan2(c.y - fromPt.y, c.x - fromPt.x) + (float) (Math.PI / 2.0);
         float dp = dp();
+        for (int i = 0; i < 3; i++) {
+            rigs[seat].ghosts.add(new float[]{c.x + (float) Math.cos(ang) * i * 5f * dp, c.y + (float) Math.sin(ang) * i * 5f * dp, rigs[seat].curAngle, 0.55f - i * 0.14f});
+        }
+        rigs[seat].vx += (float) Math.cos(ang) * 240f * dp;
+        rigs[seat].vy += (float) Math.sin(ang) * 240f * dp;
+        rigs[seat].tiltVel += 6.5f;
+    }
+
+    private void spawnParticles(float x, float y, int col, int count, int kind, float mul) {
+        spawnDirectedParticles(x, y, col, count, kind, mul, 0f, (float) (Math.PI * 2.0));
+    }
+
+    private void spawnDirectedParticles(float x, float y, int col, int count, int kind, float mul, float baseAng, float spread) {
+        float dp = dp();
+        if (sparks.size() > 260) return;
         for (int i = 0; i < count; i++) {
-            double a = rng.nextDouble() * Math.PI * 2.0;
-            float sp = (50f + rng.nextFloat() * 190f) * dp * mul;
-            sparks.add(new Spark(x, y, (float) Math.cos(a) * sp, (float) Math.sin(a) * sp,
-                (2.2f + rng.nextFloat() * 3.8f) * dp, 0.34f + rng.nextFloat() * 0.28f,
-                i % 4 == 0 ? 0xFFFDF5E0 : col));
+            double a = baseAng + (rng.nextDouble() - 0.5) * spread;
+            float baseSp = kind == 1 ? (22f + rng.nextFloat() * 58f) : kind == 3 ? (16f + rng.nextFloat() * 44f) : (72f + rng.nextFloat() * 215f);
+            float sp = baseSp * dp * mul;
+            float maxL = kind == 3 ? (0.45f + rng.nextFloat() * 0.35f) : kind == 1 ? (0.50f + rng.nextFloat() * 0.36f) : (0.30f + rng.nextFloat() * 0.32f);
+            float sz = (kind == 3 ? (6f + rng.nextFloat() * 8f) : kind == 2 ? (3.5f + rng.nextFloat() * 5f) : (2.2f + rng.nextFloat() * 3.8f)) * dp;
+            float vx = (float) Math.cos(a) * sp;
+            float vy = kind == 1 ? -(Math.abs((float) Math.sin(a) * sp) + 20f * dp) : (float) Math.sin(a) * sp;
+            int pc = (i % 4 == 0 && kind == 0) ? 0xFFFFF4DC : col;
+            sparks.add(new Spark(x + (rng.nextFloat() - 0.5f) * 10f * dp, y + (rng.nextFloat() - 0.5f) * 10f * dp,
+                vx, vy, sz, maxL, rng.nextFloat() * 6.28f, (rng.nextFloat() - 0.5f) * 11f, pc, kind));
+        }
+    }
+
+    private void spawnArc(float x1, float y1, float x2, float y2, int col, int segs, float amp, float life) {
+        float[] xs = new float[segs + 1], ys = new float[segs + 1];
+        float dx = x2 - x1, dy = y2 - y1, len = Math.max(1f, (float) Math.hypot(dx, dy));
+        for (int i = 0; i <= segs; i++) {
+            float t = (float) i / segs;
+            float j = (i == 0 || i == segs) ? 0f : (rng.nextFloat() * 2f - 1f) * amp;
+            xs[i] = x1 + dx * t - (dy / len) * j;
+            ys[i] = y1 + dy * t + (dx / len) * j;
+        }
+        arcs.add(new ArcFx(xs, ys, col, life));
+    }
+
+    private void spawnRingArcs(float cx, float cy, float r, int col, int cnt) {
+        float dp = dp();
+        for (int i = 0; i < cnt; i++) {
+            double a0 = rng.nextDouble() * Math.PI * 2.0;
+            double a1 = a0 + 0.8 + rng.nextDouble() * 0.9;
+            spawnArc(cx + (float) Math.cos(a0) * r, cy + (float) Math.sin(a0) * r,
+                cx + (float) Math.cos(a1) * r, cy + (float) Math.sin(a1) * r, col, 5, 9f * dp, 0.34f);
         }
     }
 
@@ -264,21 +523,28 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
 
     private void playNextFx(FxEvent ev) {
         float dp = dp();
-        float midX = getWidth() / 2f, midY = getHeight() * 0.43f;
-        PointF fPt = seatCenter(ev.fromSeat);
-        PointF tPt = seatCenter(ev.toSeat);
+        float midX = getWidth() / 2f, midY = getHeight() * 0.46f;
+        PointF fPt = shipPos(ev.fromSeat);
+        PointF tPt = shipPos(ev.toSeat);
+        if (vfxRenderer != null) vfxRenderer.trigger(ev, vfxCoords, engine.players, fastSpeed);
 
-        String who = ev.fromSeat >= 0 ? engine.players[ev.fromSeat].general.name : "星仓";
+        String who = ev.fromSeat >= 0 ? engine.players[ev.fromSeat].general.name : "牌堆";
         String tgt = ev.toSeat >= 0 ? engine.players[ev.toSeat].general.name : "";
         if (ev.card != null && ev.type != FxEvent.Type.FLY_CARD) {
             ShowcaseFx sc = new ShowcaseFx();
             sc.card = ev.card;
             sc.x0 = fPt.x; sc.y0 = fPt.y; sc.t = 0f;
-            sc.dur = fastSpeed ? 0.46f : 0.72f;
+            sc.dur = fastSpeed ? 0.50f : 0.80f;
             sc.col = ev.color;
-            sc.caption = tgt.isEmpty() || ev.fromSeat == ev.toSeat
-                ? who + " ·【" + ev.card.def.name + "】"
-                : who + " → " + tgt + " ·【" + ev.card.def.name + "】";
+            if (ev.type == FxEvent.Type.TETHER_PULL && ev.toSeat < 0) {
+                sc.caption = (ev.label.isEmpty() ? "拆毁" : ev.label) + " · " + who + "【" + ev.card.def.name + "】";
+            } else if (ev.type == FxEvent.Type.TETHER_PULL && !tgt.isEmpty()) {
+                sc.caption = tgt + " 掠夺 " + who + " ·【" + ev.card.def.name + "】";
+            } else {
+                sc.caption = tgt.isEmpty() || ev.fromSeat == ev.toSeat
+                    ? who + " ·【" + ev.card.def.name + "】"
+                    : who + " → " + tgt + " ·【" + ev.card.def.name + "】";
+            }
             showcase = sc;
         }
 
@@ -289,128 +555,279 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
                 fxBeat = fastSpeed ? 0.06f : 0.10f;
                 break;
             case LASER_BEAM:
-                beams.add(new BeamFx(fPt.x, fPt.y, tPt.x, tPt.y, 12f * dp, 0.36f, ev.color, 0));
-                burstSparks(tPt.x, tPt.y, ev.color, 16, 1.15f);
-                hitstop = Math.max(hitstop, 0.042f);
-                shakePow = Math.max(shakePow, 8.5f * dp);
-                audio.laser(); haptics.heavy();
-                fxBeat = fastSpeed ? 0.22f : 0.36f;
+            case OVERLOAD_BEAM:
+            case HEAVY_BEAM: {
+                boolean over = ev.type == FxEvent.Type.OVERLOAD_BEAM;
+                boolean heavy = ev.type == FxEvent.Type.HEAVY_BEAM;
+                aimShipAt(ev.fromSeat, tPt, 0.78f);
+                applyShipRecoil(ev.fromSeat, tPt, (over ? 210f : heavy ? 175f : 130f) * dp);
+                float hitAng = (float) Math.atan2(fPt.y - tPt.y, fPt.x - tPt.x);
+                if (heavy) {
+                    PointF m1 = muzzlePos(ev.fromSeat, -7f * dp);
+                    PointF m2 = muzzlePos(ev.fromSeat, 7f * dp);
+                    beams.add(new BeamFx(m1.x, m1.y, tPt.x, tPt.y - 4f * dp, 11f * dp, 0.44f, AMBER, 6));
+                    beams.add(new BeamFx(m2.x, m2.y, tPt.x, tPt.y + 4f * dp, 11f * dp, 0.44f, CORAL, 6));
+                    flashes.add(new FlashFx(m1.x, m1.y, 24f * dp, 0.24f, BRASS_SOFT));
+                    flashes.add(new FlashFx(m2.x, m2.y, 24f * dp, 0.24f, BRASS_SOFT));
+                    stamps.add(new StampFx((fPt.x + tPt.x) / 2f, (fPt.y + tPt.y) / 2f - 18f * dp, "重炮破甲", AMBER, 0.76f, -0.04f));
+                } else {
+                    PointF mz = muzzlePos(ev.fromSeat, 0f);
+                    beams.add(new BeamFx(mz.x, mz.y, tPt.x, tPt.y, (over ? 19f : 12f) * dp, over ? 0.48f : 0.36f, ev.color, over ? 4 : 0));
+                    flashes.add(new FlashFx(mz.x, mz.y, (over ? 32f : 22f) * dp, 0.22f, over ? BRASS_SOFT : 0xFFFFD6A8));
+                }
+                flashes.add(new FlashFx(tPt.x, tPt.y, (over ? 48f : 34f) * dp, 0.28f, over ? BRASS : CORAL));
+                waves.add(new WaveFx(tPt.x, tPt.y, 10f * dp, (over ? 96f : 66f) * dp, 0.36f, over ? BRASS : CORAL, 0, 0f));
+                spawnDirectedParticles(tPt.x, tPt.y, over ? BRASS_SOFT : CORAL, over ? 26 : 18, 0, over ? 1.35f : 1.15f, hitAng, 1.45f);
+                if (over) {
+                    spawnArc(fPt.x, fPt.y, tPt.x, tPt.y, BRASS_SOFT, 9, 16f * dp, 0.38f);
+                    spawnArc(fPt.x, fPt.y, tPt.x, tPt.y, 0xFFFFF4D6, 7, 10f * dp, 0.30f);
+                    stamps.add(new StampFx((fPt.x + tPt.x) / 2f, (fPt.y + tPt.y) / 2f - 16f * dp, ev.label, BRASS, 0.78f, -0.05f));
+                }
+                hitstop = Math.max(hitstop, over ? 0.060f : 0.044f);
+                shakePow = Math.max(shakePow, (over ? 13.5f : heavy ? 11f : 8.5f) * dp);
+                audio.laser(); if (over || heavy) audio.bomb();
+                haptics.heavy();
+                fxBeat = fastSpeed ? 0.24f : 0.42f;
                 break;
-            case DODGE_WARP:
-                if (ev.toSeat >= 0) engine.players[ev.toSeat].dodgeShift = 1f;
-                waves.add(new WaveFx(tPt.x, tPt.y, 12f * dp, 66f * dp, 0.38f, CYAN, true));
-                stamps.add(new StampFx(tPt.x, tPt.y, ev.label, CYAN, 0.65f, -0.08f));
+            }
+            case MISSILE_ARC: {
+                aimShipAt(ev.fromSeat, tPt, 0.75f);
+                applyShipRecoil(ev.fromSeat, tPt, 95f * dp);
+                PointF mz = muzzlePos(ev.fromSeat, 0f);
+                float mx = (mz.x + tPt.x) / 2f + (tPt.y - mz.y) * 0.30f;
+                float my = (mz.y + tPt.y) / 2f - Math.abs(tPt.x - mz.x) * 0.24f - 40f * dp;
+                missiles.add(new MissileFx(mz.x, mz.y, mx, my, tPt.x, tPt.y, fastSpeed ? 0.32f : 0.46f, AMBER));
+                flashes.add(new FlashFx(mz.x, mz.y, 20f * dp, 0.22f, 0xFFFFD18C));
+                spawnParticles(mz.x, mz.y, 0xFFD8CFC0, 7, 3, 0.65f);
+                audio.rocket(); haptics.tap();
+                fxBeat = fastSpeed ? 0.32f : 0.52f;
+                break;
+            }
+            case DODGE_WARP: {
+                float inAng = (float) Math.atan2(fPt.y - tPt.y, fPt.x - tPt.x);
+                applyShipDodge(ev.toSeat, ev.fromSeat >= 0 && ev.fromSeat != ev.toSeat ? fPt : new PointF(midX, midY));
+                waves.add(new WaveFx(tPt.x, tPt.y, 16f * dp, 72f * dp, 0.46f, CYAN, 5, inAng));
+                waves.add(new WaveFx(tPt.x, tPt.y, 12f * dp, 64f * dp, 0.42f, CYAN, 1, 0f));
+                spawnParticles(tPt.x, tPt.y, CYAN, 14, 1, 0.90f);
+                stamps.add(new StampFx(tPt.x, tPt.y - 24f * dp, ev.label, CYAN, 0.66f, -0.05f));
                 audio.shield(); haptics.tap();
-                fxBeat = fastSpeed ? 0.18f : 0.28f;
+                fxBeat = fastSpeed ? 0.18f : 0.30f;
                 break;
+            }
             case SHIELD_HEX:
                 if (ev.toSeat >= 0) engine.players[ev.toSeat].shieldGlow = 1f;
-                waves.add(new WaveFx(tPt.x, tPt.y, 18f * dp, 84f * dp, 0.45f, CYAN, true));
-                stamps.add(new StampFx(tPt.x, tPt.y, ev.label, CYAN, 0.78f, 0f));
-                burstSparks(tPt.x, tPt.y, CYAN, 14, 1.0f);
+                waves.add(new WaveFx(tPt.x, tPt.y, 18f * dp, 84f * dp, 0.50f, CYAN, 1, 0f));
+                waves.add(new WaveFx(tPt.x, tPt.y, 10f * dp, 62f * dp, 0.40f, BRASS_SOFT, 1, 0f));
+                stamps.add(new StampFx(tPt.x, tPt.y - 22f * dp, ev.label, CYAN, 0.78f, 0f));
+                spawnParticles(tPt.x, tPt.y, CYAN, 16, 0, 0.95f);
                 audio.shield(); haptics.pop();
                 fxBeat = fastSpeed ? 0.20f : 0.34f;
                 break;
+            case NULLIFY_BREAK: {
+                float cx = midX + 34f * dp, cy = midY;
+                aimShipAt(ev.fromSeat, new PointF(cx, cy), 0.6f);
+                beams.add(new BeamFx(fPt.x, fPt.y, cx, cy, 10f * dp, 0.42f, CYAN, 5));
+                waves.add(new WaveFx(cx, cy, 12f * dp, 92f * dp, 0.48f, CYAN, 1, 0f));
+                waves.add(new WaveFx(cx, cy, 6f * dp, 68f * dp, 0.38f, BRASS_SOFT, 0, 0f));
+                // 真实半空劈裂展示卡成左右两半飞散！
+                if (ev.card != null) {
+                    SplitCardFx scf = new SplitCardFx();
+                    scf.card = ev.card; scf.x = cx; scf.y = cy; scf.life = 0.62f; scf.maxLife = 0.62f;
+                    splitCards.add(scf);
+                }
+                spawnParticles(cx, cy, CYAN, 18, 2, 1.1f);
+                spawnParticles(cx, cy, BRASS_SOFT, 12, 0, 1.0f);
+                stamps.add(new StampFx(cx, cy - 12f * dp, ev.label, CYAN, 0.86f, -0.04f));
+                shakePow = Math.max(shakePow, 8f * dp);
+                audio.shield(); audio.stamp(); haptics.heavy();
+                fxBeat = fastSpeed ? 0.28f : 0.46f;
+                break;
+            }
             case FIRE_CORONA:
-                beams.add(new BeamFx(fPt.x, fPt.y, tPt.x, tPt.y, 15f * dp, 0.42f, 0xFFE07638, 3));
-                waves.add(new WaveFx(tPt.x, tPt.y, 10f * dp, 90f * dp, 0.42f, 0xFFD96A34, false));
-                burstSparks(tPt.x, tPt.y, 0xFFFFB25E, 22, 1.3f);
-                shakePow = Math.max(shakePow, 11f * dp);
+                aimShipAt(ev.fromSeat, tPt, 0.78f);
+                applyShipRecoil(ev.fromSeat, tPt, 145f * dp);
+                beams.add(new BeamFx(fPt.x, fPt.y, tPt.x, tPt.y, 17f * dp, 0.46f, AMBER, 3));
+                waves.add(new WaveFx(tPt.x, tPt.y, 12f * dp, 98f * dp, 0.46f, CORAL, 0, 0f));
+                waves.add(new WaveFx(tPt.x, tPt.y, 6f * dp, 68f * dp, 0.36f, BRASS_SOFT, 0, 0f));
+                spawnParticles(tPt.x, tPt.y, 0xFFFFB25E, 26, 0, 1.35f);
+                spawnParticles(tPt.x, tPt.y, 0xFFE8783E, 9, 3, 0.85f);
+                shakePow = Math.max(shakePow, 11.5f * dp);
                 audio.bomb(); haptics.heavy();
-                fxBeat = fastSpeed ? 0.24f : 0.40f;
+                fxBeat = fastSpeed ? 0.26f : 0.42f;
                 break;
             case METEOR_RAIN:
-                for (int i = 0; i < 14; i++) {
+                skyDim = 0.58f;
+                for (int i = 0; i < 26; i++) {
                     MeteorFx m = new MeteorFx();
-                    m.x = getWidth() * (0.2f + rng.nextFloat() * 0.9f);
-                    m.y = -20f * dp - rng.nextFloat() * 90f * dp;
-                    m.vx = -(380f + rng.nextFloat() * 240f) * dp;
-                    m.vy = (280f + rng.nextFloat() * 190f) * dp;
-                    m.len = (46f + rng.nextFloat() * 44f) * dp;
-                    m.life = 0.52f + rng.nextFloat() * 0.25f;
+                    float depth = 0.65f + rng.nextFloat() * 0.7f;
+                    m.x = getWidth() * (0.12f + rng.nextFloat() * 0.98f);
+                    m.y = -20f * dp - rng.nextFloat() * 140f * dp;
+                    m.vx = -(380f + rng.nextFloat() * 270f) * dp * depth;
+                    m.vy = (270f + rng.nextFloat() * 210f) * dp * depth;
+                    m.len = (46f + rng.nextFloat() * 58f) * dp * depth;
+                    m.w = (2.8f + rng.nextFloat() * 4.0f) * dp * depth;
+                    m.life = 0.56f + rng.nextFloat() * 0.32f;
                     m.maxLife = m.life;
-                    m.col = i % 2 == 0 ? 0xFFFFC168 : 0xFFD95843;
+                    m.col = i % 3 == 0 ? 0xFFFFD280 : (i % 2 == 0 ? AMBER : CORAL);
                     meteors.add(m);
                 }
-                stamps.add(new StampFx(midX, midY - 10f * dp, ev.label, CORAL, 0.85f, -0.06f));
-                shakePow = Math.max(shakePow, 10f * dp);
+                stamps.add(new StampFx(midX, midY - 12f * dp, ev.label, AMBER, 0.92f, -0.04f));
+                shakePow = Math.max(shakePow, 11f * dp);
                 audio.rocket(); haptics.stamp();
-                fxBeat = fastSpeed ? 0.28f : 0.46f;
+                fxBeat = fastSpeed ? 0.34f : 0.54f;
                 break;
-            case GRAVITY_WAVE:
-                waves.add(new WaveFx(fPt.x, fPt.y, 20f * dp, getWidth() * 0.7f, 0.56f, CORAL, false));
-                waves.add(new WaveFx(fPt.x, fPt.y, 8f * dp, getWidth() * 0.55f, 0.44f, BRASS, false));
-                stamps.add(new StampFx(midX, midY - 10f * dp, ev.label, CORAL, 0.85f, 0.05f));
+            case GRAVITY_WAVE: {
+                skyDim = 0.42f;
+                RadarRaidFx rrFx = new RadarRaidFx();
+                rrFx.cx = midX; rrFx.cy = midY; rrFx.maxR = getWidth() * 0.44f;
+                rrFx.life = 0.88f; rrFx.maxLife = 0.88f;
+                for (int i = 0; i < 3; i++) {
+                    rrFx.squadX[i] = -60f * dp - i * 42f * dp;
+                    rrFx.squadY[i] = midY + (i - 1) * 58f * dp;
+                    rrFx.squadVx[i] = getWidth() * 1.45f;
+                    rrFx.squadVy[i] = (i - 1) * 18f * dp;
+                }
+                radarRaids.add(rrFx);
+                waves.add(new WaveFx(fPt.x, fPt.y, 20f * dp, getWidth() * 0.72f, 0.64f, CORAL, 4, 0f));
+                waves.add(new WaveFx(fPt.x, fPt.y, 8f * dp, getWidth() * 0.54f, 0.48f, BRASS, 0, 0f));
+                stamps.add(new StampFx(midX, midY - 12f * dp, ev.label, CORAL, 0.92f, 0.04f));
                 shakePow = Math.max(shakePow, 12f * dp);
                 audio.bomb(); haptics.stamp();
-                fxBeat = fastSpeed ? 0.28f : 0.46f;
+                fxBeat = fastSpeed ? 0.34f : 0.54f;
                 break;
+            }
             case TETHER_PULL:
-                beams.add(new BeamFx(fPt.x, fPt.y, ev.toSeat < 0 ? midX : tPt.x, ev.toSeat < 0 ? midY : tPt.y, 8f * dp, 0.38f, CYAN, 1));
-                flying.add(new FlyingCard(fPt.x, fPt.y, ev.toSeat < 0 ? midX : tPt.x, ev.toSeat < 0 ? midY : tPt.y, 0.34f, ev.card, 12f));
+                aimShipAt(ev.fromSeat, tPt, 0.55f);
+                beams.add(new BeamFx(fPt.x, fPt.y, ev.toSeat < 0 ? midX : tPt.x, ev.toSeat < 0 ? midY : tPt.y, 8f * dp, 0.44f, ev.color, 1));
+                flying.add(new FlyingCard(fPt.x, fPt.y, ev.toSeat < 0 ? midX : tPt.x, ev.toSeat < 0 ? midY : tPt.y, 0.36f, ev.card, 14f));
+                spawnParticles(fPt.x, fPt.y, ev.color, 14, 2, 0.9f);
+                if ("电磁震落".equals(ev.label)) spawnArc(fPt.x - 28f * dp, fPt.y, fPt.x + 28f * dp, fPt.y, CYAN, 7, 14f * dp, 0.36f);
                 audio.card(); haptics.tap();
-                fxBeat = fastSpeed ? 0.16f : 0.28f;
+                fxBeat = fastSpeed ? 0.18f : 0.30f;
                 break;
-            case DUEL_CLASH:
+            case DUEL_CLASH: {
+                aimShipAt(ev.fromSeat, tPt, 0.90f);
+                aimShipAt(ev.toSeat, fPt, 0.90f);
+                applyShipRecoil(ev.fromSeat, tPt, 115f * dp);
+                applyShipRecoil(ev.toSeat, fPt, 115f * dp);
                 float cx = (fPt.x + tPt.x) / 2f, cy = (fPt.y + tPt.y) / 2f;
-                beams.add(new BeamFx(fPt.x, fPt.y, cx, cy, 12f * dp, 0.38f, CORAL, 2));
-                beams.add(new BeamFx(tPt.x, tPt.y, cx, cy, 12f * dp, 0.38f, CYAN, 2));
-                burstSparks(cx, cy, 0xFFFAD17A, 22, 1.3f);
-                stamps.add(new StampFx(cx, cy, ev.label, BRASS, 0.72f, 0f));
+                beams.add(new BeamFx(fPt.x, fPt.y, cx, cy, 14f * dp, 0.50f, CORAL, 2));
+                beams.add(new BeamFx(tPt.x, tPt.y, cx, cy, 14f * dp, 0.50f, CYAN, 2));
+                flashes.add(new FlashFx(cx, cy, 48f * dp, 0.40f, 0xFFFFE3A3));
+                spawnRingArcs(cx, cy, 42f * dp, BRASS_SOFT, 6);
+                spawnParticles(cx, cy, 0xFFFAD17A, 26, 0, 1.35f);
+                stamps.add(new StampFx(cx, cy, ev.label, BRASS, 0.82f, 0f));
+                shakePow = Math.max(shakePow, 10f * dp);
                 audio.slash(); haptics.heavy();
-                fxBeat = fastSpeed ? 0.22f : 0.38f;
+                fxBeat = fastSpeed ? 0.28f : 0.44f;
                 break;
+            }
             case OVERLOAD_AURA:
-                waves.add(new WaveFx(fPt.x, fPt.y, 16f * dp, 96f * dp, 0.48f, BRASS, false));
-                burstSparks(fPt.x, fPt.y, 0xFFF7D16A, 18, 1.0f);
-                stamps.add(new StampFx(fPt.x, fPt.y, ev.label, BRASS, 0.76f, 0f));
+                waves.add(new WaveFx(fPt.x, fPt.y, 16f * dp, 96f * dp, 0.52f, BRASS, 0, 0f));
+                spawnRingArcs(fPt.x, fPt.y, 54f * dp, BRASS_SOFT, 6);
+                spawnParticles(fPt.x, fPt.y, 0xFFF7D16A, 20, 1, 0.95f);
+                stamps.add(new StampFx(fPt.x, fPt.y - 24f * dp, ev.label, BRASS, 0.80f, 0f));
                 audio.orb(); haptics.heavy();
-                fxBeat = fastSpeed ? 0.20f : 0.34f;
+                fxBeat = fastSpeed ? 0.22f : 0.36f;
                 break;
-            case SWAP_PORTAL:
-                waves.add(new WaveFx(fPt.x, fPt.y, 10f * dp, 72f * dp, 0.46f, CYAN, false));
-                waves.add(new WaveFx(tPt.x, tPt.y, 10f * dp, 72f * dp, 0.46f, BRASS, false));
-                flying.add(new FlyingCard(fPt.x, fPt.y, tPt.x, tPt.y, 0.36f, ev.card, -14f));
-                flying.add(new FlyingCard(tPt.x, tPt.y, fPt.x, fPt.y, 0.36f, null, 14f));
-                audio.shield(); haptics.pop();
+            case LOCK_RING: {
+                AnchorDropFx ad = new AnchorDropFx();
+                ad.x = tPt.x; ad.y = tPt.y; ad.life = 0.78f; ad.maxLife = 0.78f;
+                anchorDrops.add(ad);
+                waves.add(new WaveFx(tPt.x, tPt.y, 108f * dp, 34f * dp, 0.50f, BRASS, 2, 0f));
+                spawnParticles(tPt.x, tPt.y, BRASS_SOFT, 14, 0, 0.80f);
+                stamps.add(new StampFx(tPt.x, tPt.y + 30f * dp, ev.label, BRASS, 0.84f, 0f));
+                audio.stamp(); haptics.stamp();
                 fxBeat = fastSpeed ? 0.24f : 0.40f;
                 break;
-            case HEAL_BLOOM:
+            }
+            case SWAP_PORTAL:
+                waves.add(new WaveFx(fPt.x, fPt.y, 10f * dp, 78f * dp, 0.52f, CYAN, 3, 0f));
+                waves.add(new WaveFx(tPt.x, tPt.y, 10f * dp, 78f * dp, 0.52f, BRASS, 3, 0f));
+                flying.add(new FlyingCard(fPt.x, fPt.y, tPt.x, tPt.y, 0.38f, ev.card, -14f));
+                flying.add(new FlyingCard(tPt.x, tPt.y, fPt.x, fPt.y, 0.38f, null, 14f));
+                audio.shield(); haptics.pop();
+                fxBeat = fastSpeed ? 0.26f : 0.42f;
+                break;
+            case GARDEN_ARRAY: {
+                GardenArrayFx ga = new GardenArrayFx();
+                ga.cx = midX; ga.cy = midY; ga.life = 0.82f; ga.maxLife = 0.82f;
+                gardenArrays.add(ga);
+                stamps.add(new StampFx(midX, midY - 12f * dp, ev.label, EMERALD, 0.86f, 0f));
+                for (int s = 0; s < 4; s++) {
+                    if (engine.players[s].alive) {
+                        PointF sp = shipPos(s);
+                        spawnParticles(sp.x, sp.y, EMERALD, 10, 1, 0.85f);
+                    }
+                }
+                audio.heal(); haptics.pop();
+                fxBeat = fastSpeed ? 0.26f : 0.44f;
+                break;
+            }
+            case SCAN_RING: {
+                ScanRingFx sr = new ScanRingFx();
+                sr.x = fPt.x; sr.y = fPt.y; sr.life = 0.68f; sr.maxLife = 0.68f;
+                scanRings.add(sr);
+                spawnParticles(fPt.x, fPt.y, BRASS_SOFT, 14, 1, 0.85f);
+                stamps.add(new StampFx(fPt.x, fPt.y - 26f * dp, ev.label, BRASS, 0.78f, 0f));
+                audio.orb(); haptics.pop();
+                fxBeat = fastSpeed ? 0.22f : 0.36f;
+                break;
+            }
+            case HEAL_BLOOM: {
                 PointF hp = ev.toSeat < 0 ? new PointF(midX, midY) : tPt;
                 if (ev.toSeat >= 0) engine.players[ev.toSeat].healGlow = 1f;
-                waves.add(new WaveFx(hp.x, hp.y, 12f * dp, 84f * dp, 0.50f, EMERALD, false));
-                burstSparks(hp.x, hp.y, EMERALD, 12, 0.75f);
-                stamps.add(new StampFx(hp.x, hp.y, ev.label.isEmpty() ? "+1" : ev.label, EMERALD, 0.72f, 0f));
+                waves.add(new WaveFx(hp.x, hp.y, 12f * dp, 84f * dp, 0.50f, EMERALD, 0, 0f));
+                spawnParticles(hp.x, hp.y, EMERALD, 16, 1, 0.90f);
+                floatNums.add(new FloatNumFx(hp.x, hp.y - 16f * dp, (rng.nextFloat() - 0.5f) * 20f * dp, -72f * dp, ev.label.isEmpty() ? "+1" : ev.label, EMERALD, 0.86f));
                 audio.heal(); haptics.pop();
                 fxBeat = fastSpeed ? 0.16f : 0.26f;
                 break;
-            case HURT_FLASH:
-                if (ev.toSeat >= 0) { engine.players[ev.toSeat].shakeT = 1f; engine.players[ev.toSeat].flashT = 1f; }
-                burstSparks(tPt.x, tPt.y, CORAL, 18, 1.1f);
-                stamps.add(new StampFx(tPt.x, tPt.y - 16f * dp, ev.label, CORAL, 0.75f, 0f));
-                hitstop = Math.max(hitstop, 0.045f);
-                shakePow = Math.max(shakePow, 10.5f * dp);
+            }
+            case HURT_FLASH: {
+                if (ev.toSeat >= 0) {
+                    engine.players[ev.toSeat].shakeT = 1f;
+                    engine.players[ev.toSeat].flashT = 1f;
+                    applyShipHit(ev.toSeat, ev.fromSeat >= 0 && ev.fromSeat != ev.toSeat ? fPt : new PointF(midX, midY), 230f * dp);
+                }
+                float hitAng = (float) Math.atan2(tPt.y - fPt.y, tPt.x - fPt.x);
+                spawnDirectedParticles(tPt.x, tPt.y, CORAL, 22, 0, 1.25f, hitAng, 1.8f);
+                spawnParticles(tPt.x, tPt.y, 0xFF9EAAC0, 10, 2, 1.05f);
+                spawnParticles(tPt.x, tPt.y, 0xFF5A4E48, 5, 3, 0.7f);
+                floatNums.add(new FloatNumFx(tPt.x, tPt.y - 14f * dp, (rng.nextFloat() - 0.5f) * 65f * dp, -130f * dp, ev.label, CORAL, 0.92f));
+                hitstop = Math.max(hitstop, 0.052f);
+                shakePow = Math.max(shakePow, 11.5f * dp);
                 audio.hurt(); haptics.hurt();
-                fxBeat = fastSpeed ? 0.20f : 0.34f;
+                fxBeat = fastSpeed ? 0.22f : 0.36f;
                 break;
-            case STAMP_SLAM:
+            }
+            case STAMP_SLAM: {
                 PointF sp = ev.toSeat < 0 ? new PointF(midX, midY) : tPt;
-                stamps.add(new StampFx(sp.x, sp.y, ev.label, ev.color, 0.76f, (rng.nextFloat() - 0.5f) * 0.16f));
-                burstSparks(sp.x, sp.y, ev.color, 10, 0.9f);
-                shakePow = Math.max(shakePow, 6.5f * dp);
+                stamps.add(new StampFx(sp.x, sp.y - 20f * dp, ev.label, ev.color, 0.76f, (rng.nextFloat() - 0.5f) * 0.10f));
+                spawnParticles(sp.x, sp.y, ev.color, 10, 1, 0.85f);
+                shakePow = Math.max(shakePow, 6f * dp);
                 audio.stamp(); haptics.stamp();
                 fxBeat = fastSpeed ? 0.16f : 0.28f;
                 break;
+            }
             case DEATH_STAMP:
-                waves.add(new WaveFx(tPt.x, tPt.y, 12f * dp, 128f * dp, 0.65f, CORAL, false));
-                burstSparks(tPt.x, tPt.y, 0xFFFFB25E, 28, 1.5f);
-                stamps.add(new StampFx(tPt.x, tPt.y, ev.label, CORAL, 1.35f, -0.15f));
+                if (ev.toSeat >= 0) {
+                    rigs[ev.toSeat].destroying = true;
+                    rigs[ev.toSeat].destroyT = 0f;
+                    rigs[ev.toSeat].tiltVel = 14f;
+                }
+                // 分阶段三连次级爆燃 + 最终白金核心解体爆破
+                delayedBlasts.add(new DelayedBlast(tPt.x - 16f * dp, tPt.y - 10f * dp, 0.00f, 34f * dp, AMBER, false));
+                delayedBlasts.add(new DelayedBlast(tPt.x + 18f * dp, tPt.y + 12f * dp, 0.14f, 40f * dp, CORAL, false));
+                delayedBlasts.add(new DelayedBlast(tPt.x - 6f * dp, tPt.y + 16f * dp, 0.28f, 46f * dp, 0xFFFFC978, false));
+                delayedBlasts.add(new DelayedBlast(tPt.x, tPt.y, 0.42f, 88f * dp, 0xFFFFF0CC, true));
+                stamps.add(new StampFx(tPt.x, tPt.y, ev.label, CORAL, 1.55f, -0.08f));
                 shakePow = Math.max(shakePow, 16f * dp);
                 audio.bomb(); haptics.stamp();
-                fxBeat = fastSpeed ? 0.35f : 0.56f;
+                fxBeat = fastSpeed ? 0.46f : 0.72f;
                 break;
             case SHUFFLE:
-                stamps.add(new StampFx(midX, midY, "星仓重洗", BRASS, 0.9f, 0f));
+                stamps.add(new StampFx(midX, midY, "牌堆重洗", BRASS, 0.9f, 0f));
                 audio.card();
                 fxBeat = 0.25f;
                 break;
@@ -430,6 +847,13 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         Choreographer.getInstance().removeFrameCallback(this);
     }
 
+    private float lerpAngle(float a, float b, float t) {
+        float diff = b - a;
+        while (diff > Math.PI) diff -= (float) (Math.PI * 2.0);
+        while (diff < -Math.PI) diff += (float) (Math.PI * 2.0);
+        return a + diff * t;
+    }
+
     @Override
     public void doFrame(long frameTimeNanos) {
         if (!running) return;
@@ -439,14 +863,13 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
 
         float dp = dp();
         shakePow = Math.max(0f, shakePow - rawDt * 42f * dp);
+        skyDim = Math.max(0f, skyDim - rawDt * 0.9f);
         float dt = rawDt;
         if (hitstop > 0f) { hitstop = Math.max(0f, hitstop - rawDt); dt = 0f; }
 
         drainEngineFx();
         if (fxBeat > 0f) fxBeat = Math.max(0f, fxBeat - rawDt);
-        if (fxBeat <= 0f && !pacedQueue.isEmpty()) {
-            playNextFx(pacedQueue.poll());
-        }
+        if (fxBeat <= 0f && !pacedQueue.isEmpty()) playNextFx(pacedQueue.poll());
 
         if (!engine.gameOver && pacedQueue.isEmpty() && fxBeat <= 0f) {
             if (engine.phase == CardEngine.Phase.AI_WAIT) {
@@ -454,10 +877,9 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
                 if (aiTimer <= 0f) {
                     engine.step();
                     drainEngineFx();
-                    aiTimer = fastSpeed ? 0.36f : 0.65f;
+                    aiTimer = fastSpeed ? 0.35f : 0.64f;
                 }
-            } else if (engine.phase != CardEngine.Phase.PLAY && engine.phase != CardEngine.Phase.NEED_DODGE
-                && engine.phase != CardEngine.Phase.NEED_SHA && engine.phase != CardEngine.Phase.NEED_PEACH) {
+            } else if (engine.phase != CardEngine.Phase.PLAY && !engine.isWaitingHumanResponse()) {
                 engine.step();
                 drainEngineFx();
             }
@@ -470,32 +892,130 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             if (win) audio.win(); else audio.invalid();
         }
 
-        for (PlayerState ps : engine.players) {
+        // 更新 4 艘动态飞船骨骼物理与低耐久战损烟火
+        for (int i = 0; i < 4; i++) {
+            PlayerState ps = engine.players[i];
+            ShipRig r = rigs[i];
             ps.shakeT = Math.max(0f, ps.shakeT - rawDt * 3.8f);
             ps.flashT = Math.max(0f, ps.flashT - rawDt * 4.2f);
             ps.healGlow = Math.max(0f, ps.healGlow - rawDt * 2.1f);
             ps.shieldGlow = Math.max(0f, ps.shieldGlow - rawDt * 2.1f);
             ps.dodgeShift = Math.max(0f, ps.dodgeShift - rawDt * 3.2f);
             if (ps.bubbleTimer > 0f) ps.bubbleTimer = Math.max(0f, ps.bubbleTimer - rawDt);
+
+            // 阻尼弹簧位移（击退/后坐力/闪避）
+            r.vx += (-r.ox * 95f - r.vx * 11f) * rawDt;
+            r.vy += (-r.oy * 95f - r.vy * 11f) * rawDt;
+            r.ox += r.vx * rawDt;
+            r.oy += r.vy * rawDt;
+            // 偏斜角弹簧
+            r.tiltVel += (-r.tilt * 120f - r.tiltVel * 10f) * rawDt;
+            r.tilt += r.tiltVel * rawDt;
+            r.hitFlash = Math.max(0f, r.hitFlash - rawDt * 5.2f);
+            r.fireGlow = Math.max(0f, r.fireGlow - rawDt * 4.5f);
+            if (r.aimHold > 0f) {
+                r.aimHold = Math.max(0f, r.aimHold - rawDt);
+                if (r.aimHold <= 0f) r.targetAngle = r.baseAngle;
+            }
+            r.curAngle = lerpAngle(r.curAngle, r.targetAngle, Math.min(1f, rawDt * 11f));
+            for (int g = r.ghosts.size() - 1; g >= 0; g--) {
+                r.ghosts.get(g)[3] -= rawDt * 2.4f;
+                if (r.ghosts.get(g)[3] <= 0f) r.ghosts.remove(g);
+            }
+            if (r.destroying) {
+                r.destroyT = Math.min(1f, r.destroyT + rawDt * 1.45f);
+                r.curAngle += r.tiltVel * rawDt * 0.35f;
+            }
+            // 低耐久战损烟缕与短路火花
+            if (ps.alive && ps.hp <= 2) {
+                r.smokeTimer -= rawDt;
+                if (r.smokeTimer <= 0f) {
+                    PointF sp = shipPos(i);
+                    spawnParticles(sp.x, sp.y, 0xFF6B6E78, 1, 3, 0.45f);
+                    if (ps.hp == 1 && rng.nextFloat() < 0.65f) {
+                        spawnParticles(sp.x, sp.y, AMBER, 3, 0, 0.55f);
+                    }
+                    r.smokeTimer = ps.hp == 1 ? 0.14f : 0.32f;
+                }
+            }
         }
-        if (showcase != null) {
-            showcase.t += rawDt / showcase.dur;
-            if (showcase.t >= 1f) showcase = null;
+
+        // 更新分阶段坠毁次级爆燃队列
+        for (int i = delayedBlasts.size() - 1; i >= 0; i--) {
+            DelayedBlast db = delayedBlasts.get(i);
+            db.delay -= rawDt;
+            if (db.delay <= 0f) {
+                flashes.add(new FlashFx(db.x, db.y, db.r, db.big ? 0.46f : 0.24f, db.col));
+                waves.add(new WaveFx(db.x, db.y, 8f * dp, db.big ? 150f * dp : 58f * dp, db.big ? 0.70f : 0.36f, db.big ? CORAL : AMBER, 0, 0f));
+                spawnParticles(db.x, db.y, 0xFFFFB25E, db.big ? 32 : 10, 0, db.big ? 1.6f : 0.9f);
+                if (db.big) {
+                    spawnParticles(db.x, db.y, 0xFF7B879B, 18, 2, 1.4f);
+                    spawnParticles(db.x, db.y, 0xFFD97A54, 12, 3, 1.05f);
+                    shakePow = Math.max(shakePow, 18f * dp);
+                }
+                audio.bomb();
+                delayedBlasts.remove(i);
+            }
         }
+
+        if (showcase != null && (showcase.t += rawDt / showcase.dur) >= 1f) showcase = null;
         for (int i = flying.size() - 1; i >= 0; i--) if ((flying.get(i).t += rawDt / flying.get(i).dur) >= 1f) flying.remove(i);
         for (int i = beams.size() - 1; i >= 0; i--) if ((beams.get(i).life -= rawDt) <= 0f) beams.remove(i);
+        for (int i = arcs.size() - 1; i >= 0; i--) if ((arcs.get(i).life -= rawDt) <= 0f) arcs.remove(i);
+        for (int i = flashes.size() - 1; i >= 0; i--) if ((flashes.get(i).life -= rawDt) <= 0f) flashes.remove(i);
         for (int i = waves.size() - 1; i >= 0; i--) if ((waves.get(i).life -= rawDt) <= 0f) waves.remove(i);
         for (int i = stamps.size() - 1; i >= 0; i--) if ((stamps.get(i).life -= rawDt) <= 0f) stamps.remove(i);
+        for (int i = splitCards.size() - 1; i >= 0; i--) if ((splitCards.get(i).life -= rawDt) <= 0f) splitCards.remove(i);
+        for (int i = anchorDrops.size() - 1; i >= 0; i--) if ((anchorDrops.get(i).life -= rawDt) <= 0f) anchorDrops.remove(i);
+        for (int i = gardenArrays.size() - 1; i >= 0; i--) if ((gardenArrays.get(i).life -= rawDt) <= 0f) gardenArrays.remove(i);
+        for (int i = scanRings.size() - 1; i >= 0; i--) if ((scanRings.get(i).life -= rawDt) <= 0f) scanRings.remove(i);
+        for (int i = radarRaids.size() - 1; i >= 0; i--) {
+            RadarRaidFx rr = radarRaids.get(i);
+            rr.life -= rawDt;
+            for (int k = 0; k < 3; k++) { rr.squadX[k] += rr.squadVx[k] * rawDt; rr.squadY[k] += rr.squadVy[k] * rawDt; }
+            if (rr.life <= 0f) radarRaids.remove(i);
+        }
+        for (int i = floatNums.size() - 1; i >= 0; i--) {
+            FloatNumFx fn = floatNums.get(i);
+            fn.life -= rawDt; fn.x += fn.vx * rawDt; fn.y += fn.vy * rawDt; fn.vy += 260f * dp * rawDt;
+            if (fn.life <= 0f) floatNums.remove(i);
+        }
         for (int i = meteors.size() - 1; i >= 0; i--) {
             MeteorFx m = meteors.get(i);
             m.life -= rawDt; m.x += m.vx * rawDt; m.y += m.vy * rawDt;
-            if (m.life <= 0f) meteors.remove(i);
+            if (m.life <= 0f) {
+                if (rng.nextFloat() < 0.35f) spawnParticles(m.x, m.y, m.col, 6, 0, 0.7f);
+                meteors.remove(i);
+            }
+        }
+        for (int i = missiles.size() - 1; i >= 0; i--) {
+            MissileFx m = missiles.get(i);
+            if (m.hoverT > 0f) { m.hoverT -= rawDt; continue; }
+            m.t += rawDt / m.dur;
+            float u = Math.min(1f, m.t), inv = 1f - u;
+            float mx = inv * inv * m.x0 + 2f * inv * u * m.cx + u * u * m.x1;
+            float my = inv * inv * m.y0 + 2f * inv * u * m.cy + u * u * m.y1;
+            m.trail.add(new PointF(mx, my));
+            if (m.trail.size() > 14) m.trail.remove(0);
+            if (rng.nextFloat() < 0.55f) spawnParticles(mx, my, 0xFFE0A56B, 1, 3, 0.5f);
+            if (m.t >= 1f) {
+                flashes.add(new FlashFx(m.x1, m.y1, 46f * dp, 0.30f, 0xFFFFD27D));
+                waves.add(new WaveFx(m.x1, m.y1, 12f * dp, 92f * dp, 0.44f, AMBER, 0, 0f));
+                spawnParticles(m.x1, m.y1, 0xFFFFBE6B, 24, 0, 1.25f);
+                spawnParticles(m.x1, m.y1, 0xFFD97A4A, 8, 3, 0.9f);
+                shakePow = Math.max(shakePow, 10f * dp);
+                audio.bomb(); haptics.heavy();
+                missiles.remove(i);
+            }
         }
         for (int i = sparks.size() - 1; i >= 0; i--) {
             Spark s = sparks.get(i);
-            s.life -= rawDt; s.x += s.vx * rawDt; s.y += s.vy * rawDt; s.vx *= 0.96f; s.vy *= 0.96f;
+            s.life -= rawDt; s.x += s.vx * rawDt; s.y += s.vy * rawDt; s.rot += s.vrot * rawDt;
+            float drag = s.kind == 3 ? 0.94f : 0.955f;
+            s.vx *= drag; s.vy *= drag;
             if (s.life <= 0f) sparks.remove(i);
         }
+        if (vfxRenderer != null) vfxRenderer.update(rawDt, engine.players, vfxCoords);
 
         invalidate();
         Choreographer.getInstance().postFrameCallback(this);
@@ -506,13 +1026,13 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         PlayerState me = engine.players[0];
         if (!me.alive || me.hand.isEmpty()) return;
         float dp = dp();
-        float startX = seatRects[0].right + 14f * dp;
-        float endX = btnPlay.left - 12f * dp;
+        float startX = seatRects[0].right + 12f * dp;
+        float endX = btnPlay.left - 10f * dp;
         float availW = Math.max(120f * dp, endX - startX);
         int count = me.hand.size();
-        float cw = Math.min(72f * dp, Math.max(50f * dp, availW / Math.max(count, 4) * 1.12f));
-        float ch = Math.min(104f * dp, getHeight() * 0.29f);
-        float step = count <= 1 ? 0f : Math.min(cw * 0.90f, (availW - cw) / (count - 1));
+        float cw = Math.min(76f * dp, Math.max(52f * dp, availW / Math.max(count, 4) * 1.12f));
+        float ch = Math.min(108f * dp, getHeight() * 0.30f);
+        float step = count <= 1 ? 0f : Math.min(cw * 0.92f, (availW - cw) / (count - 1));
         float totalW = cw + step * (count - 1);
         float ox = startX + (availW - totalW) / 2f;
         float baseBottom = seatRects[0].bottom;
@@ -533,12 +1053,27 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (engine.phase == CardEngine.Phase.NEED_DODGE) return engine.canUseCardAsDodge(me, c);
         if (engine.phase == CardEngine.Phase.NEED_SHA) return engine.canUseCardAsSha(me, c);
         if (engine.phase == CardEngine.Phase.NEED_PEACH) return engine.canUseCardAsPeach(me, c, true);
+        if (engine.phase == CardEngine.Phase.NEED_NULLIFY) return engine.canUseCardAsNullify(c);
         if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) {
+            if (skillMode) {
+                if ("suwen".equals(me.general.id)) return !c.suit.isBlack;
+                return true;
+            }
             if ("peach".equals(c.def.id)) return me.hp < me.maxHp;
             if ("wine".equals(c.def.id)) return !me.drunk;
+            if ("nullify".equals(c.def.id)) return false;
             return true;
         }
         return false;
+    }
+
+    private void drawCornerTicks(Canvas c, RectF r, int col, float len, float stroke) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(stroke); p.setStrokeCap(Paint.Cap.SQUARE); p.setColor(col);
+        float x1 = r.left + 4f * dp(), y1 = r.top + 4f * dp(), x2 = r.right - 4f * dp(), y2 = r.bottom - 4f * dp();
+        c.drawLine(x1, y1 + len, x1, y1, p); c.drawLine(x1, y1, x1 + len, y1, p);
+        c.drawLine(x2 - len, y1, x2, y1, p); c.drawLine(x2, y1, x2, y1 + len, p);
+        c.drawLine(x1, y2 - len, x1, y2, p); c.drawLine(x1, y2, x1 + len, y2, p);
+        c.drawLine(x2 - len, y2, x2, y2, p); c.drawLine(x2, y2, x2, y2 - len, p);
     }
 
     @Override
@@ -549,25 +1084,37 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         c.drawBitmap(spaceBmp, null, new RectF(0, 0, w, h), spacePaint);
 
         // 闪烁星辰
-        p.setStyle(Paint.Style.FILL);
         for (Star s : stars) {
-            int al = (int) (95 + 135 * (0.5f + 0.5f * Math.sin(animTime * s.speed + s.phase)));
-            p.setColor(UiUtil.withAlpha(s.col, al));
-            c.drawCircle(s.x * w, s.y * h, s.r * dp * 0.55f, p);
+            int al = (int) (72 + 135 * (0.5f + 0.5f * Math.sin(animTime * s.speed + s.phase)));
+            float sx0 = s.x * w, sy0 = s.y * h;
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(s.col, al));
+            c.drawCircle(sx0, sy0, s.r * dp * 0.55f, p);
+            if (s.cross && al > 145) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(0.9f * dp);
+                p.setColor(UiUtil.withAlpha(s.col, (int) (al * 0.55f)));
+                c.drawLine(sx0 - 4f * dp, sy0, sx0 + 4f * dp, sy0, p);
+                c.drawLine(sx0, sy0 - 4f * dp, sx0, sy0 + 4f * dp, p);
+            }
         }
-        // 右上柔和弯月行星
-        float px = w * 0.87f, py = h * 0.16f, pr = Math.min(w, h) * 0.08f;
-        p.setColor(0x28D19335);
-        c.drawCircle(px, py, pr * 1.45f, p);
-        p.setColor(0xFF2B435E);
-        c.drawCircle(px, py, pr, p);
-        p.setColor(0xFF3F6180);
-        c.drawCircle(px - pr * 0.16f, py - pr * 0.14f, pr * 0.72f, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.6f * dp);
-        p.setColor(0x55E8C884);
-        c.save(); c.translate(px, py); c.rotate(-22f);
-        c.drawOval(-pr * 1.55f, -pr * 0.36f, pr * 1.55f, pr * 0.36f, p);
+
+        // 右上立体带环行星
+        float px = w * 0.88f, py = h * 0.145f, pr = Math.min(w, h) * 0.068f;
+        c.save(); c.translate(px, py);
+        c.save(); c.rotate(-20f);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * dp); p.setColor(0x55DAB066);
+        c.drawArc(-pr * 1.75f, -pr * 0.36f, pr * 1.75f, pr * 0.36f, 180f, 180f, false, p);
+        c.restore();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(-pr * 0.36f, -pr * 0.32f, pr * 1.15f,
+            new int[]{0xFF517A9C, 0xFF28415B, 0xFF121F32}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(0, 0, pr, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.1f * dp); p.setColor(0x44E8D0A2);
+        c.drawCircle(0, 0, pr, p);
+        c.save(); c.rotate(-20f);
+        p.setStrokeWidth(2.2f * dp); p.setColor(0x88E4C07C);
+        c.drawArc(-pr * 1.75f, -pr * 0.36f, pr * 1.75f, pr * 0.36f, 0f, 180f, false, p);
+        c.restore();
         c.restore();
 
         float sx = shakePow > 0.2f ? (rng.nextFloat() * 2f - 1f) * shakePow : 0f;
@@ -575,57 +1122,71 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         c.save();
         c.translate(sx, sy);
 
-        // 中央星盘轨道环
-        float midX = w / 2f, midY = h * 0.43f;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.2f * dp);
-        p.setColor(0x26D19335);
-        c.drawCircle(midX, midY, Math.min(w, h) * 0.32f, p);
-        p.setPathEffect(new DashPathEffect(new float[]{6f * dp, 8f * dp}, -animTime * 12f * dp));
-        p.setColor(0x325FB8D4);
-        c.drawCircle(midX, midY, Math.min(w, h) * 0.24f, p);
+        // 中央蚀刻黄铜星盘罗盘
+        float midX = w / 2f, midY = h * 0.46f;
+        float outerR = Math.min(w, h) * 0.29f;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(0x30D49A38);
+        c.drawCircle(midX, midY, outerR, p);
+        c.save(); c.translate(midX, midY); c.rotate(animTime * 1.8f);
+        for (int i = 0; i < 24; i++) {
+            double a = i * Math.PI / 12.0;
+            boolean maj = i % 6 == 0;
+            p.setStrokeWidth((maj ? 1.5f : 0.9f) * dp);
+            p.setColor(maj ? 0x5EE7C67D : 0x2BD49A38);
+            float rIn = outerR - (maj ? 9f : 4.5f) * dp;
+            c.drawLine((float) Math.cos(a) * rIn, (float) Math.sin(a) * rIn, (float) Math.cos(a) * outerR, (float) Math.sin(a) * outerR, p);
+        }
+        c.restore();
+        p.setStrokeWidth(1.1f * dp);
+        p.setPathEffect(new DashPathEffect(new float[]{6f * dp, 9f * dp}, -animTime * 10f * dp));
+        p.setColor(0x3056B0CC);
+        c.drawCircle(midX, midY, Math.min(w, h) * 0.21f, p);
         p.setPathEffect(null);
 
+        // 底层大片氛围特效（流星雨暗天幕 / 雷达警戒网 / 全舰休整星阵）
+        if (skyDim > 0.01f) c.drawColor(UiUtil.withAlpha(0xFF040812, (int) (130 * skyDim)));
+        for (RadarRaidFx rr : radarRaids) drawRadarRaid(c, rr, dp);
+        for (GardenArrayFx ga : gardenArrays) drawGardenArray(c, ga, dp);
+
         // 顶部快捷按钮
-        drawDarkBtn(c, btnBack, "‹ 大厅", 0xFF1A283D, CARD_IVORY, dp, 11.5f * dp);
-        drawDarkBtn(c, btnLog, showLog ? "收战报" : "战报", showLog ? BRASS : 0xFF1A283D, showLog ? 0xFF141B29 : CARD_IVORY, dp, 11f * dp);
-        drawDarkBtn(c, btnSpeed, fastSpeed ? "1.5x" : "1x", fastSpeed ? BRASS : 0xFF1A283D, fastSpeed ? 0xFF141B29 : CARD_IVORY, dp, 11f * dp);
-        drawDarkBtn(c, btnReset, "重开", 0xFF1A283D, CARD_IVORY, dp, 11f * dp);
+        drawDarkBtn(c, btnBack, "‹ 大厅", 0xFF162438, CARD_IVORY, dp, 10.5f * dp);
+        drawDarkBtn(c, btnLog, showLog ? "收战报" : "战报", showLog ? BRASS : 0xFF162438, showLog ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
+        drawDarkBtn(c, btnRules, showRules ? "收规则" : "规则", showRules ? BRASS : 0xFF162438, showRules ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
+        drawDarkBtn(c, btnSpeed, fastSpeed ? "1.5x" : "1x", fastSpeed ? BRASS : 0xFF162438, fastSpeed ? 0xFF101724 : CARD_IVORY, dp, 10f * dp);
+        drawDarkBtn(c, btnReset, "重开", 0xFF162438, CARD_IVORY, dp, 10f * dp);
 
-        // 中央牌库
-        RectF deckR = new RectF(midX - 118f * dp, midY - 38f * dp, midX - 66f * dp, midY + 38f * dp);
-        UiUtil.drawPaperCard(c, deckR, 8f * dp, 0xFF1B2E48, BRASS, 2f * dp, 3.5f * dp, p);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFF3E2B8);
-        p.setTypeface(UiUtil.serifBold());
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(14f * dp);
-        c.drawText("星仓", deckR.centerX(), deckR.centerY() - 2f * dp, p);
-        p.setTypeface(UiUtil.sansBold());
-        p.setTextSize(12f * dp);
-        c.drawText(String.valueOf(engine.drawPile.size()), deckR.centerX(), deckR.centerY() + 17f * dp, p);
+        // 中央厚叠牌堆
+        RectF deckR = new RectF(midX - 110f * dp, midY - 36f * dp, midX - 58f * dp, midY + 36f * dp);
+        for (int k = 2; k >= 1; k--) {
+            RectF sh = new RectF(deckR.left + k * 2f * dp, deckR.top + k * 2f * dp, deckR.right + k * 2f * dp, deckR.bottom + k * 2f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF142236); c.drawRoundRect(sh, 8f * dp, 8f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f * dp); p.setColor(0x55D49A38); c.drawRoundRect(sh, 8f * dp, 8f * dp, p);
+        }
+        UiUtil.drawPaperCard(c, deckR, 8f * dp, 0xFF192B44, BRASS, 2f * dp, 3f * dp, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFFF2DFB5); p.setTypeface(UiUtil.serifBold());
+        p.setTextAlign(Paint.Align.CENTER); p.setTextSize(13f * dp);
+        c.drawText("牌堆", deckR.centerX(), deckR.centerY() - 2f * dp, p);
+        p.setTypeface(UiUtil.sansBold()); p.setColor(BRASS_SOFT); p.setTextSize(12f * dp);
+        c.drawText(String.valueOf(engine.drawPile.size()), deckR.centerX(), deckR.centerY() + 16f * dp, p);
 
-        p.setStyle(Paint.Style.FILL);
-        p.setTextAlign(Paint.Align.LEFT);
-        p.setTypeface(UiUtil.sansBold());
-        p.setColor(0xFFD5DCE6);
-        p.setTextSize(11.5f * dp);
-        c.drawText("第 " + engine.roundCount + " 轮 · 当前：" + engine.seatTag(engine.turnSeat), btnLog.right + 12f * dp, btnLog.centerY() + 4f * dp, p);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
+        p.setTypeface(UiUtil.sansBold()); p.setColor(0xFFCFD8E4); p.setTextSize(10.5f * dp);
+        c.drawText("第 " + engine.roundCount + " 轮 · 当前：" + engine.seatTag(engine.turnSeat), btnRules.right + 10f * dp, btnRules.centerY() + 3.5f * dp, p);
 
-        // 四艘舰长铭牌 + 极简飞船模型
+        // 四艘战舰铭牌 + 常驻微光星阵 + 独立实体动态飞船模型
         for (int s = 0; s < 4; s++) drawSeat(c, engine.players[s], seatRects[s], s == engine.turnSeat, isTargetableNow(s), dp);
+        if (vfxRenderer != null) vfxRenderer.drawAmbient(c, engine.players, engine.turnSeat, vfxCoords, animTime);
+        for (int s = 0; s < 4; s++) drawDynamicShip(c, s, dp);
 
-        // 目标虚线引导
-        if (selectedCard != null && engine.phase == CardEngine.Phase.PLAY && engine.needsTarget(selectedCard)) {
-            PointF from = seatCenter(0);
-            for (int s = 1; s < 4; s++) {
+        // 目标引导线（直连真实飞船位置）
+        if (selectedCard != null && engine.phase == CardEngine.Phase.PLAY && (engine.needsTarget(selectedCard) || skillMode)) {
+            PointF from = shipPos(0);
+            for (int s = 0; s < 4; s++) {
                 if (isTargetableNow(s)) {
-                    PointF to = seatCenter(s);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(2.6f * dp);
-                    p.setColor(BRASS);
+                    PointF to = shipPos(s);
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(BRASS_SOFT);
                     p.setPathEffect(new DashPathEffect(new float[]{8f * dp, 6f * dp}, -animTime * 42f * dp));
-                    c.drawLine(from.x, from.y - 24f * dp, to.x, to.y, p);
+                    c.drawLine(from.x, from.y, to.x, to.y, p);
                     p.setPathEffect(null);
                 }
             }
@@ -634,198 +1195,528 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         PlayerState me = engine.players[0];
         SkillDef activeSkill = findActiveSkill(me);
         if (activeSkill != null && me.alive && engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) {
-            int bg = me.skillUsed ? 0xFF283549 : (skillMode ? CORAL : BRASS);
-            int fg = me.skillUsed ? 0xFF9AA8BA : (skillMode ? CARD_IVORY : 0xFF141B29);
-            UiUtil.drawButton(c, btnSkill, activeSkill.name + (me.skillUsed ? "·已用" : ""), bg, fg, 1.8f * dp, 2f * dp, skillMode ? 0.4f : 0f, p, 12f * dp);
+            int bg = me.skillUsed ? 0xFF222F42 : (skillMode ? CORAL : BRASS);
+            int fg = me.skillUsed ? 0xFF8D9DB0 : (skillMode ? CARD_IVORY : 0xFF121A28);
+            UiUtil.drawButton(c, btnSkill, activeSkill.name + (me.skillUsed ? "·已用" : ""), bg, fg, 1.8f * dp, 2f * dp, skillMode ? 0.4f : 0f, p, 11f * dp);
         }
 
         layoutHandSlots();
-        for (HandSlot hs : handSlots) if (hs.card != selectedCard) drawCardFace(c, hs.rect, hs.card, isCardHighlighted(hs.card), dp, 1f);
-        for (HandSlot hs : handSlots) if (hs.card == selectedCard) drawCardFace(c, hs.rect, hs.card, true, dp, 1.06f);
+        boolean waiting = engine.isWaitingHumanResponse();
+        for (HandSlot hs : handSlots) if (hs.card != selectedCard) drawCardFace(c, hs.rect, hs.card, isCardHighlighted(hs.card), waiting && !isCardHighlighted(hs.card), dp, 1f);
+        for (HandSlot hs : handSlots) if (hs.card == selectedCard) drawCardFace(c, hs.rect, hs.card, true, false, dp, 1.05f);
 
-        // 提示行
+        // 操作提示条
         String cap = "";
-        if (engine.phase == CardEngine.Phase.NEED_DODGE || engine.phase == CardEngine.Phase.NEED_SHA || engine.phase == CardEngine.Phase.NEED_PEACH) cap = engine.respPrompt;
+        if (waiting) cap = engine.respPrompt;
         else if (skillMode && activeSkill != null) cap = "【" + activeSkill.name + "】" + activeSkill.shortText;
         else if (selectedCard != null) cap = "【" + selectedCard.def.name + "】" + selectedCard.def.shortRule;
-        else if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) cap = "你的回合：点选牌后点「出牌」或目标飞船；亦可上滑打出";
+        else if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) cap = "你的回合：点牌后点「出牌」或目标战舰（双击/上滑可快出）";
         if (!cap.isEmpty()) {
-            p.setTextSize(11.5f * dp);
-            float cy = seatRects[0].top - 16f * dp;
-            float cw = Math.min(w * 0.56f, p.measureText(cap) + 30f * dp);
-            RectF cr = new RectF(midX - Math.max(120f * dp, cw * 0.52f), cy - 14f * dp, midX + Math.max(120f * dp, cw * 0.52f), cy + 12f * dp);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xE8162338); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(engine.respSeat == 0 ? CORAL : 0x88D19335); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
-            p.setStyle(Paint.Style.FILL); p.setColor(engine.respSeat == 0 ? 0xFFFFB2A3 : CARD_IVORY);
+            p.setTextSize(10.5f * dp);
+            float cy = seatRects[0].top - 14f * dp;
+            float cw = Math.min(w * 0.56f, p.measureText(cap) + 26f * dp);
+            RectF cr = new RectF(midX - Math.max(120f * dp, cw * 0.52f), cy - 12f * dp, midX + Math.max(120f * dp, cw * 0.52f), cy + 11f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xEC121E30); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(engine.respSeat == 0 ? CORAL : 0x99D49A38); c.drawRoundRect(cr, 8f * dp, 8f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(engine.respSeat == 0 ? 0xFFFFB9AA : CARD_IVORY);
             p.setTypeface(UiUtil.sansBold()); p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(cap, midX, cr.centerY() + 4f * dp, p);
+            c.drawText(cap, midX, cr.centerY() + 3.5f * dp, p);
         }
 
-        if (engine.phase == CardEngine.Phase.NEED_DODGE || engine.phase == CardEngine.Phase.NEED_SHA || engine.phase == CardEngine.Phase.NEED_PEACH) {
-            UiUtil.drawButton(c, btnPass, "放弃", CORAL, CARD_IVORY, 2f * dp, 2.5f * dp, 0f, p, 13f * dp);
-            UiUtil.drawButton(c, btnEnd, "出所选", selectedCard != null ? EMERALD : 0xFF283549, selectedCard != null ? 0xFF0E1626 : 0xFF9AA8BA, 2f * dp, 2.5f * dp, 0f, p, 12.5f * dp);
+        if (waiting) {
+            UiUtil.drawButton(c, btnPass, "放弃", CORAL, CARD_IVORY, 2f * dp, 2.5f * dp, 0f, p, 12f * dp);
+            UiUtil.drawButton(c, btnEnd, "打出所选", selectedCard != null ? EMERALD : 0xFF222F42, selectedCard != null ? 0xFF0D1624 : 0xFF8D9DB0, 2f * dp, 2.5f * dp, 0f, p, 11.5f * dp);
         } else if (engine.phase == CardEngine.Phase.PLAY && engine.turnSeat == 0) {
-            boolean okQ = selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode;
-            UiUtil.drawButton(c, btnPlay, "出牌", okQ ? CORAL : 0xFF283549, okQ ? CARD_IVORY : 0xFF9AA8BA, 2f * dp, 2.5f * dp, 0f, p, 13f * dp);
-            UiUtil.drawButton(c, btnEnd, "结束回合", BRASS, 0xFF141B29, 2f * dp, 2.5f * dp, 0f, p, 12.5f * dp);
+            boolean okQ = selectedCard != null && !engine.needsTarget(selectedCard) && !skillMode && isCardHighlighted(selectedCard);
+            UiUtil.drawButton(c, btnPlay, "出牌", okQ ? CORAL : 0xFF222F42, okQ ? CARD_IVORY : 0xFF8D9DB0, 2f * dp, 2.5f * dp, 0f, p, 12.5f * dp);
+            UiUtil.drawButton(c, btnEnd, "结束回合", BRASS, 0xFF121A28, 2f * dp, 2.5f * dp, 0f, p, 11.5f * dp);
         }
 
-        // 战报浮层（置于左侧铭牌右侧）
-        if (showLog) {
-            float ll = seatRects[3].right + 10f * dp;
-            RectF lr = new RectF(ll, seatRects[2].bottom + 8f * dp, ll + 218f * dp, seatRects[2].bottom + 176f * dp);
-            UiUtil.drawPaperCard(c, lr, 12f * dp, 0xF2152236, BRASS, 1.8f * dp, 3f * dp, p);
-            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
-            p.setTypeface(UiUtil.sansBold()); p.setTextSize(10.5f * dp); p.setColor(0xFFE4E9F0);
-            int st = Math.max(0, engine.logs.size() - 7);
-            float ly = lr.top + 20f * dp;
-            for (int i = st; i < engine.logs.size(); i++) {
-                String txt = engine.logs.get(i);
-                if (txt.length() > 18) txt = txt.substring(0, 18) + "…";
-                c.drawText("· " + txt, lr.left + 10f * dp, ly, p);
-                ly += 21f * dp;
+        // 中央卡牌出牌特写
+        if (showcase != null) {
+            float tt = UiUtil.clamp01(showcase.t);
+            float cx = midX + 34f * dp, cy = midY;
+            float x = tt < 0.24f ? showcase.x0 + (cx - showcase.x0) * UiUtil.easeOutCubic(tt / 0.24f) : cx;
+            float y = tt < 0.24f ? showcase.y0 + (cy - showcase.y0) * UiUtil.easeOutCubic(tt / 0.24f) : cy;
+            float sc = tt < 0.24f ? 0.65f + 0.54f * UiUtil.easeOutBack(tt / 0.24f) : (tt > 0.78f ? 1.15f - (tt - 0.78f) * 0.9f : 1.15f);
+            float al = tt > 0.78f ? 1f - (tt - 0.78f) / 0.22f : 1f;
+            c.save(); c.translate(x, y); c.scale(sc, sc);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * dp);
+            p.setColor(UiUtil.withAlpha(showcase.col, (int) (140 * al)));
+            c.drawRoundRect(-40f * dp, -56f * dp, 40f * dp, 56f * dp, 12f * dp, 12f * dp, p);
+            drawCardFace(c, new RectF(-36f * dp, -50f * dp, 36f * dp, 50f * dp), showcase.card, true, false, dp, 1.0f);
+            c.restore();
+
+            p.setTextSize(11f * dp);
+            float bwCap = p.measureText(showcase.caption) + 22f * dp;
+            RectF capR = new RectF(cx - bwCap / 2f, cy + 58f * dp, cx + bwCap / 2f, cy + 80f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFF0D1624, (int) (230 * al))); c.drawRoundRect(capR, 8f * dp, 8f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(UiUtil.withAlpha(BRASS, (int) (210 * al))); c.drawRoundRect(capR, 8f * dp, 8f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setTypeface(UiUtil.sansBold());
+            p.setColor(UiUtil.withAlpha(0xFFF7DFAB, (int) (255 * al)));
+            c.drawText(showcase.caption, cx, capR.centerY() + 3.5f * dp, p);
+        }
+
+        // 前景多层次战斗特效层
+        drawForegroundFx(c, dp);
+
+        // 濒毁柔和红框警示
+        if (me.alive && me.hp <= 1 && !engine.gameOver) {
+            int al = (int) (42 + 34 * (0.5f + 0.5f * Math.sin(animTime * 5.2f)));
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(16f * dp);
+            p.setColor(UiUtil.withAlpha(CORAL, al)); c.drawRect(0, 0, w, h, p);
+        }
+
+        // 顶层信息浮层
+        drawTopModals(c, w, h, midX, dp);
+        c.restore();
+
+        if (engine.gameOver && pacedQueue.isEmpty()) drawGameOverModal(c, me, dp);
+    }
+
+    /** 绘制带实时尾焰、装备力场、受击闪白、闪避残影与坠毁旋转的实体飞船模型 */
+    private void drawDynamicShip(Canvas c, int seat, float dp) {
+        PlayerState ps = engine.players[seat];
+        ShipRig r = rigs[seat];
+        if (!ps.alive && (!r.destroying || r.destroyT >= 1f)) return;
+
+        PointF pos = shipPos(seat);
+        float sz = shipSizes[seat];
+        Bitmap bmp = shipBmps.get(ps.general.shipShape);
+
+        // 闪避残影
+        for (float[] g : r.ghosts) {
+            c.save(); c.translate(g[0], g[1]); c.rotate((float) Math.toDegrees(g[2]));
+            bmpPaint.setAlpha((int) (g[3] * 180));
+            bmpPaint.setColorFilter(new PorterDuffColorFilter(CYAN, PorterDuff.Mode.SRC_ATOP));
+            if (bmp != null) c.drawBitmap(bmp, null, new RectF(-sz / 2f, -sz / 2f, sz / 2f, sz / 2f), bmpPaint);
+            bmpPaint.setColorFilter(null); bmpPaint.setAlpha(255);
+            c.restore();
+        }
+
+        // 可选目标环绕星轨准星
+        if (isTargetableNow(seat)) {
+            float pulse = 1f + 0.08f * (float) Math.sin(animTime * 7f);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * dp); p.setColor(0xDDFF927D);
+            p.setPathEffect(new DashPathEffect(new float[]{8f * dp, 6f * dp}, -animTime * 28f * dp));
+            c.drawCircle(pos.x, pos.y, sz * 0.56f * pulse, p);
+            p.setPathEffect(null);
+        }
+
+        c.save();
+        c.translate(pos.x, pos.y);
+        c.rotate((float) Math.toDegrees(r.curAngle + r.tilt * 0.25f));
+        float alpha = r.destroying ? Math.max(0f, 1f - r.destroyT) : 1f;
+        float sc = r.destroying ? (1f - r.destroyT * 0.28f) : 1f;
+        c.scale(sc, sc);
+
+        // 动态双引擎离子尾焰
+        if (ps.alive) {
+            float flicker = ps.hp == 1 ? (0.4f + 0.6f * rng.nextFloat()) : (0.78f + 0.22f * (float) Math.sin(animTime * 18f + seat * 3f));
+            float lenMul = (ps.drunk ? 1.55f : 1.0f) * flicker;
+            int flameCol = ps.drunk ? BRASS_SOFT : ps.general.accentColor;
+            float[] ys = "carrier".equals(ps.general.shipShape) ? new float[]{-0.21f, -0.09f, 0.09f, 0.21f} : new float[]{-0.15f, 0.15f};
+            for (float ny : ys) {
+                float ex = -sz * 0.42f, ey = ny * sz, flen = sz * 0.28f * lenMul, fw = sz * 0.075f;
+                Path fl = new Path();
+                fl.moveTo(ex, ey - fw); fl.lineTo(ex - flen, ey); fl.lineTo(ex, ey + fw); fl.close();
+                p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(flameCol, 175)); c.drawPath(fl, p);
+                Path core = new Path();
+                core.moveTo(ex, ey - fw * 0.48f); core.lineTo(ex - flen * 0.58f, ey); core.lineTo(ex, ey + fw * 0.48f); core.close();
+                p.setColor(0xEEFFF9EB); c.drawPath(core, p);
             }
         }
 
-        // 中央卡牌出牌特写展示（让每一次出牌清清楚楚！）
-        if (showcase != null) {
-            float tt = UiUtil.clamp01(showcase.t);
-            float cx = midX + 36f * dp, cy = midY;
-            float x = tt < 0.25f ? showcase.x0 + (cx - showcase.x0) * UiUtil.easeOutCubic(tt / 0.25f) : cx;
-            float y = tt < 0.25f ? showcase.y0 + (cy - showcase.y0) * UiUtil.easeOutCubic(tt / 0.25f) : cy;
-            float sc = tt < 0.25f ? 0.65f + 0.56f * UiUtil.easeOutBack(tt / 0.25f) : (tt > 0.78f ? 1.15f - (tt - 0.78f) * 0.9f : 1.15f);
-            float al = tt > 0.78f ? 1f - (tt - 0.78f) / 0.22f : 1f;
-            c.save();
-            c.translate(x, y);
-            c.scale(sc, sc);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(UiUtil.withAlpha(showcase.col, (int) (75 * al)));
-            c.drawRoundRect(-40f * dp, -54f * dp, 40f * dp, 54f * dp, 12f * dp, 12f * dp, p);
-            drawCardFace(c, new RectF(-34f * dp, -48f * dp, 34f * dp, 48f * dp), showcase.card, true, dp, 1.0f);
-            c.restore();
+        // 实体飞船高精度精灵图
+        RectF dst = new RectF(-sz / 2f, -sz / 2f, sz / 2f, sz / 2f);
+        bmpPaint.setAlpha((int) (255 * alpha));
+        if (bmp != null) c.drawBitmap(bmp, null, dst, bmpPaint);
 
-            p.setTextSize(12f * dp);
-            float bwCap = p.measureText(showcase.caption) + 22f * dp;
-            RectF capR = new RectF(cx - bwCap / 2f, cy + 58f * dp, cx + bwCap / 2f, cy + 82f * dp);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(UiUtil.withAlpha(0xFF101929, (int) (220 * al)));
-            c.drawRoundRect(capR, 8f * dp, 8f * dp, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(1.4f * dp);
-            p.setColor(UiUtil.withAlpha(BRASS, (int) (210 * al)));
-            c.drawRoundRect(capR, 8f * dp, 8f * dp, p);
-            p.setStyle(Paint.Style.FILL);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(UiUtil.sansBold());
-            p.setColor(UiUtil.withAlpha(0xFFFFE5AE, (int) (255 * al)));
-            c.drawText(showcase.caption, cx, capR.centerY() + 4f * dp, p);
+        // 受击白炽高亮闪帧
+        if (r.hitFlash > 0.04f && bmp != null) {
+            bmpPaint.setAlpha((int) (220 * r.hitFlash * alpha));
+            bmpPaint.setColorFilter(new PorterDuffColorFilter(r.hitFlash > 0.5f ? 0xFFFFFFFF : CORAL, PorterDuff.Mode.SRC_ATOP));
+            c.drawBitmap(bmp, null, dst, bmpPaint);
+            bmpPaint.setColorFilter(null);
         }
+        bmpPaint.setAlpha(255);
 
+        // 装备实体力场与蓄能外弧
+        if (ps.alive) {
+            if (ps.armor != null) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * dp);
+                p.setColor(UiUtil.withAlpha("renwang".equals(ps.armor.def.id) ? 0xFF8CA4BE : CYAN, 145));
+                c.drawArc(-sz * 0.54f, -sz * 0.54f, sz * 0.54f, sz * 0.54f, -62f, 124f, false, p);
+            }
+            if (ps.horsePlus != null || ps.horseMinus != null) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * dp); p.setColor(0x99E7C67D);
+                c.drawLine(-sz * 0.46f, -sz * 0.34f, -sz * 0.68f, -sz * 0.40f, p);
+                c.drawLine(-sz * 0.46f, sz * 0.34f, -sz * 0.68f, sz * 0.40f, p);
+            }
+            if (ps.drunk) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * dp);
+                p.setColor(UiUtil.withAlpha(BRASS_SOFT, (int) (130 + 95 * Math.sin(animTime * 8f))));
+                c.drawCircle(0, 0, sz * 0.52f, p);
+            }
+        }
+        c.restore();
+
+        // 战舰上方对话气泡
+        if (ps.bubbleTimer > 0f && !ps.bubbleText.isEmpty() && ps.alive) {
+            float bx = pos.x, by = pos.y - sz * 0.56f - 10f * dp;
+            p.setTextSize(10f * dp); p.setTypeface(UiUtil.sansBold());
+            float bw2 = p.measureText(ps.bubbleText) + 18f * dp;
+            RectF br = new RectF(bx - bw2 / 2f, by - 10f * dp, bx + bw2 / 2f, by + 10f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xF5F5EFE2); c.drawRoundRect(br, 6f * dp, 6f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(0xFF1A2233); c.drawRoundRect(br, 6f * dp, 6f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF1A2233); p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(ps.bubbleText, bx, by + 3.5f * dp, p);
+        }
+    }
+
+    private void drawRadarRaid(Canvas c, RadarRaidFx rr, float dp) {
+        float t0 = 1f - UiUtil.clamp01(rr.life / rr.maxLife);
+        float al = t0 > 0.72f ? (1f - t0) / 0.28f : 1f;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(UiUtil.withAlpha(CORAL, (int) (95 * al)));
+        for (int k = 1; k <= 3; k++) c.drawCircle(rr.cx, rr.cy, rr.maxR * k / 3f, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(CORAL, (int) (45 * al)));
+        c.drawArc(rr.cx - rr.maxR, rr.cy - rr.maxR, rr.cx + rr.maxR, rr.cy + rr.maxR, t0 * 320f, 48f, true, p);
+        // 3 艘暗影敌群楔形编队虚影掠阵
+        p.setColor(UiUtil.withAlpha(0xFFFF8E78, (int) (210 * al)));
+        for (int i = 0; i < 3; i++) {
+            float x = rr.squadX[i], y = rr.squadY[i], s = 18f * dp;
+            Path sh = new Path();
+            sh.moveTo(x + s, y); sh.lineTo(x - s * 0.7f, y - s * 0.55f); sh.lineTo(x - s * 0.35f, y); sh.lineTo(x - s * 0.7f, y + s * 0.55f); sh.close();
+            c.drawPath(sh, p);
+        }
+    }
+
+    private void drawGardenArray(Canvas c, GardenArrayFx ga, float dp) {
+        float t0 = 1f - UiUtil.clamp01(ga.life / ga.maxLife);
+        float al = t0 > 0.7f ? (1f - t0) / 0.3f : Math.min(1f, t0 * 4f);
+        float rad = (60f + 130f * UiUtil.easeOutCubic(t0)) * dp;
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(UiUtil.withAlpha(EMERALD, (int) (185 * al)));
+        c.drawCircle(ga.cx, ga.cy, rad, p);
+        for (int s = 0; s < 4; s++) {
+            if (engine.players[s].alive) {
+                PointF sp = shipPos(s);
+                p.setStrokeWidth(2.6f * dp * al); p.setColor(UiUtil.withAlpha(EMERALD, (int) (155 * al)));
+                c.drawLine(ga.cx, ga.cy, sp.x, sp.y, p);
+            }
+        }
+    }
+
+    private void drawForegroundFx(Canvas c, float dp) {
         // 飞牌
         for (FlyingCard f : flying) {
             float e = UiUtil.easeOutCubic(Math.min(1f, f.t));
             float x = f.x0 + (f.x1 - f.x0) * e;
             float y = f.y0 + (f.y1 - f.y0) * e - (float) Math.sin(e * Math.PI) * 18f * dp;
             c.save(); c.translate(x, y); c.rotate(f.rot0 * (1f - e));
-            if (f.card != null) drawCardFace(c, new RectF(-24f * dp, -34f * dp, 24f * dp, 34f * dp), f.card, false, dp, 0.8f);
-            else UiUtil.drawPaperCard(c, new RectF(-22f * dp, -32f * dp, 22f * dp, 32f * dp), 6f * dp, 0xFF1B2E48, BRASS, 1.6f * dp, 2f * dp, p);
+            if (f.card != null) drawCardFace(c, new RectF(-24f * dp, -34f * dp, 24f * dp, 34f * dp), f.card, false, false, dp, 0.78f);
+            else UiUtil.drawPaperCard(c, new RectF(-22f * dp, -32f * dp, 22f * dp, 32f * dp), 6f * dp, 0xFF192B44, BRASS, 1.6f * dp, 2f * dp, p);
             c.restore();
         }
-
-        // 激光束 / 火环 / 牵引光束 / 对撞
+        // 反制劈裂卡（左右两半旋转分离淡出）
+        for (SplitCardFx sc : splitCards) {
+            float t0 = 1f - UiUtil.clamp01(sc.life / sc.maxLife);
+            float sep = 42f * dp * UiUtil.easeOutCubic(t0);
+            float al = 1f - t0;
+            for (int side = -1; side <= 1; side += 2) {
+                int save = c.saveLayerAlpha(sc.x - 100f * dp, sc.y - 100f * dp, sc.x + 100f * dp, sc.y + 100f * dp, (int) (255 * al));
+                c.translate(sc.x + side * sep, sc.y + t0 * 16f * dp);
+                c.rotate(side * t0 * 32f);
+                c.clipRect(side < 0 ? -42f * dp : 0f, -56f * dp, side < 0 ? 0f : 42f * dp, 56f * dp);
+                drawCardFace(c, new RectF(-34f * dp, -48f * dp, 34f * dp, 48f * dp), sc.card, true, false, dp, 0.95f);
+                c.restoreToCount(save);
+            }
+        }
+        // 禁航黄铜星锚从天而降
+        for (AnchorDropFx ad : anchorDrops) {
+            float t0 = 1f - UiUtil.clamp01(ad.life / ad.maxLife);
+            float dropY = ad.y - (1f - UiUtil.easeOutCubic(Math.min(1f, t0 * 2.5f))) * 90f * dp;
+            float al = t0 > 0.72f ? (1f - t0) / 0.28f : 1f;
+            float r = 24f * dp;
+            c.save(); c.translate(ad.x, dropY);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(3.6f * dp);
+            p.setColor(UiUtil.withAlpha(BRASS_SOFT, (int) (245 * al)));
+            c.drawLine(0, -r, 0, r, p);
+            c.drawLine(-r * 0.65f, -r * 0.45f, r * 0.65f, -r * 0.45f, p);
+            c.drawArc(-r * 0.85f, -r * 0.25f, r * 0.85f, r * 0.95f, 18f, 144f, false, p);
+            c.drawCircle(0, -r * 1.15f, r * 0.22f, p);
+            c.restore();
+        }
+        // 速射令黄铜装填刻度环
+        for (ScanRingFx sr : scanRings) {
+            float t0 = 1f - UiUtil.clamp01(sr.life / sr.maxLife);
+            float al = t0 > 0.72f ? (1f - t0) / 0.28f : 1f;
+            float rad = (44f + 16f * t0) * dp;
+            c.save(); c.translate(sr.x, sr.y); c.rotate(t0 * 220f);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(UiUtil.withAlpha(BRASS_SOFT, (int) (220 * al)));
+            p.setPathEffect(new DashPathEffect(new float[]{10f * dp, 6f * dp}, 0));
+            c.drawCircle(0, 0, rad, p); p.setPathEffect(null);
+            c.restore();
+        }
+        // 追踪导弹弧线尾迹
+        for (MissileFx m : missiles) {
+            if (m.trail.size() > 1) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+                for (int i = 1; i < m.trail.size(); i++) {
+                    float frac = (float) i / m.trail.size();
+                    p.setColor(UiUtil.withAlpha(frac > 0.65f ? 0xFFFFD48A : m.col, (int) (210 * frac)));
+                    p.setStrokeWidth((1.8f + frac * 5.8f) * dp);
+                    PointF a0 = m.trail.get(i - 1), a1 = m.trail.get(i);
+                    c.drawLine(a0.x, a0.y, a1.x, a1.y, p);
+                }
+                PointF hd = m.trail.get(m.trail.size() - 1);
+                p.setStyle(Paint.Style.FILL); p.setColor(0xFFFFF8E6);
+                c.drawCircle(hd.x, hd.y, 5.2f * dp, p);
+            }
+        }
+        // 多层光束
         for (BeamFx b : beams) {
             float a = UiUtil.clamp01(b.life / b.maxLife);
-            float mx = (b.x1 + b.x2) / 2f + (b.kind == 1 ? 16f * dp : 0f);
-            float my = (b.y1 + b.y2) / 2f - (b.kind == 1 ? 26f * dp : 0f);
+            float mx = (b.x1 + b.x2) / 2f + (b.kind == 1 ? 18f * dp : 0f);
+            float my = (b.y1 + b.y2) / 2f - (b.kind == 1 ? 28f * dp : 0f);
             Path bp = new Path(); bp.moveTo(b.x1, b.y1); bp.quadTo(mx, my, b.x2, b.y2);
             p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
-            p.setStrokeWidth(b.width * 1.6f * a); p.setColor(UiUtil.withAlpha(b.col, (int) (130 * a))); c.drawPath(bp, p);
-            p.setStrokeWidth(b.width * 0.65f * a); p.setColor(UiUtil.withAlpha(0xFFFFF8E6, (int) (245 * a))); c.drawPath(bp, p);
+            p.setStrokeWidth(b.width * 2.0f * a); p.setColor(UiUtil.withAlpha(b.col, (int) (95 * a))); c.drawPath(bp, p);
+            if (b.kind == 1) p.setPathEffect(new DashPathEffect(new float[]{10f * dp, 7f * dp}, -animTime * 95f * dp));
+            p.setStrokeWidth(b.width * 1.0f * a); p.setColor(UiUtil.withAlpha(b.kind == 4 ? BRASS_SOFT : b.col, (int) (215 * a))); c.drawPath(bp, p);
+            p.setPathEffect(null);
+            p.setStrokeWidth(b.width * 0.42f * a); p.setColor(UiUtil.withAlpha(0xFFFFF9EB, (int) (248 * a))); c.drawPath(bp, p);
         }
-
+        // 电弧
+        for (ArcFx ar : arcs) {
+            float a = UiUtil.clamp01(ar.life / ar.maxLife);
+            Path ap = new Path();
+            for (int i = 0; i < ar.xs.length; i++) if (i == 0) ap.moveTo(ar.xs[i], ar.ys[i]); else ap.lineTo(ar.xs[i], ar.ys[i]);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(3.8f * dp * a); p.setColor(UiUtil.withAlpha(ar.col, (int) (185 * a))); c.drawPath(ap, p);
+            p.setStrokeWidth(1.5f * dp * a); p.setColor(UiUtil.withAlpha(0xFFFFF9EB, (int) (245 * a))); c.drawPath(ap, p);
+        }
+        // 十字星芒爆闪
+        for (FlashFx fl : flashes) {
+            float a = UiUtil.clamp01(fl.life / fl.maxLife), rad = fl.r * (1.2f - 0.4f * a);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(fl.x, fl.y, Math.max(1f, rad),
+                new int[]{UiUtil.withAlpha(0xFFFFFDF5, (int) (255 * a)), UiUtil.withAlpha(fl.col, (int) (175 * a)), 0x00000000},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(fl.x, fl.y, rad, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * dp * a); p.setColor(UiUtil.withAlpha(0xFFFFF8E8, (int) (235 * a)));
+            c.drawLine(fl.x - rad * 1.1f, fl.y, fl.x + rad * 1.1f, fl.y, p);
+            c.drawLine(fl.x, fl.y - rad * 1.1f, fl.x, fl.y + rad * 1.1f, p);
+        }
         // 流星雨
         for (MeteorFx m : meteors) {
             float a = UiUtil.clamp01(m.life / m.maxLife);
             float mag = (float) Math.hypot(m.vx, m.vy);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
-            p.setStrokeWidth(4.5f * dp * a); p.setColor(UiUtil.withAlpha(m.col, (int) (235 * a)));
-            c.drawLine(m.x, m.y, m.x - m.vx / mag * m.len, m.y - m.vy / mag * m.len, p);
-            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFFFFF8E6, (int) (255 * a)));
-            c.drawCircle(m.x, m.y, 4f * dp * a, p);
+            float tx = m.x - m.vx / mag * m.len, ty = m.y - m.vy / mag * m.len;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(m.w * a);
+            p.setShader(new LinearGradient(m.x, m.y, tx, ty,
+                UiUtil.withAlpha(0xFFFFF7DF, (int) (255 * a)), 0x00000000, Shader.TileMode.CLAMP));
+            c.drawLine(m.x, m.y, tx, ty, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFFFFFBF0, (int) (255 * a)));
+            c.drawCircle(m.x, m.y, m.w * 0.65f * a, p);
         }
-
-        // 扩散波纹 & 六边形护盾阵
+        // 波纹、护盾弧幕、六角晶格、封锁环、传送门
         for (WaveFx wv : waves) {
             float t0 = 1f - UiUtil.clamp01(wv.life / wv.maxLife);
             float rad = wv.r0 + (wv.r1 - wv.r0) * UiUtil.easeOutCubic(t0);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((1f - t0) * 5.2f * dp);
-            p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 230)));
-            if (wv.hex) {
+            c.save(); c.translate(wv.x, wv.y);
+            if (wv.mode == 5) {
+                c.rotate((float) Math.toDegrees(wv.aimAngle));
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((1f - t0) * 6.5f * dp);
+                p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 245)));
+                c.drawArc(-rad, -rad, rad, rad, -58f, 116f, false, p);
+                p.setStrokeWidth(2f * dp); p.setColor(UiUtil.withAlpha(0xFFE6F6FF, (int) ((1f - t0) * 200)));
+                c.drawArc(-rad * 0.84f, -rad * 0.84f, rad * 0.84f, rad * 0.84f, -46f, 92f, false, p);
+            } else if (wv.mode == 1) {
                 Path hp = new Path();
                 for (int i = 0; i < 6; i++) {
-                    double ang = Math.toRadians(60 * i + t0 * 35);
-                    float hx = wv.x + (float) Math.cos(ang) * rad, hy = wv.y + (float) Math.sin(ang) * rad;
+                    double ang = Math.toRadians(60 * i + t0 * 28);
+                    float hx = (float) Math.cos(ang) * rad, hy = (float) Math.sin(ang) * rad;
                     if (i == 0) hp.moveTo(hx, hy); else hp.lineTo(hx, hy);
                 }
-                hp.close(); c.drawPath(hp, p);
+                hp.close();
+                p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 42))); c.drawPath(hp, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((1f - t0) * 4.5f * dp); p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 235))); c.drawPath(hp, p);
+            } else if (wv.mode == 2) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3f * dp); p.setColor(UiUtil.withAlpha(wv.col, (int) (Math.min(1f, (1f - t0) * 1.4f) * 255)));
+                c.drawCircle(0, 0, rad, p);
+                c.rotate(t0 * 120f);
+                for (int i = 0; i < 4; i++) {
+                    double a = i * Math.PI / 2.0;
+                    c.drawLine((float) Math.cos(a) * (rad - 8f * dp), (float) Math.sin(a) * (rad - 8f * dp),
+                        (float) Math.cos(a) * (rad + 6f * dp), (float) Math.sin(a) * (rad + 6f * dp), p);
+                }
+            } else if (wv.mode == 3) {
+                c.rotate(t0 * 180f);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3f * dp * (1f - t0));
+                p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 225)));
+                p.setPathEffect(new DashPathEffect(new float[]{8f * dp, 5f * dp}, 0));
+                c.drawCircle(0, 0, rad, p); p.setPathEffect(null);
             } else {
-                c.drawCircle(wv.x, wv.y, rad, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((1f - t0) * 4.8f * dp);
+                p.setColor(UiUtil.withAlpha(wv.col, (int) ((1f - t0) * 225)));
+                c.drawCircle(0, 0, rad, p);
             }
-        }
-
-        // 火花粒子
-        p.setStyle(Paint.Style.FILL);
-        for (Spark sp : sparks) {
-            float a = UiUtil.clamp01(sp.life / sp.maxLife);
-            p.setColor(UiUtil.withAlpha(sp.col, (int) (250 * a)));
-            c.drawCircle(sp.x, sp.y, sp.sz * a, p);
-        }
-
-        // 重印标牌
-        for (StampFx s : stamps) {
-            float t0 = 1f - UiUtil.clamp01(s.life / s.maxLife);
-            float sc = t0 < 0.16f ? 1.9f - (t0 / 0.16f) * 0.95f : (t0 < 0.28f ? 0.95f + (t0 - 0.16f) / 0.12f * 0.08f : 1.03f);
-            float alpha = t0 > 0.72f ? 1f - (t0 - 0.72f) / 0.28f : 1f;
-            c.save(); c.translate(s.x, s.y); c.rotate((float) Math.toDegrees(s.rot)); c.scale(sc, sc);
-            float tw = Math.max(68f * dp, s.text.length() * 19f * dp + 24f * dp);
-            RectF sr = new RectF(-tw / 2f, -19f * dp, tw / 2f, 19f * dp);
-            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFF101929, (int) (220 * alpha))); c.drawRoundRect(sr, 9f * dp, 9f * dp, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.8f * dp); p.setColor(UiUtil.withAlpha(s.col, (int) (255 * alpha))); c.drawRoundRect(sr, 9f * dp, 9f * dp, p);
-            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFFFFF4DE, (int) (255 * alpha)));
-            p.setTypeface(UiUtil.serifBold()); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17.5f * dp);
-            c.drawText(s.text, 0, 6f * dp, p);
             c.restore();
         }
-
-        // 濒毁红晕
-        if (me.alive && me.hp <= 1 && !engine.gameOver) {
-            int al = (int) (45 + 38 * (0.5f + 0.5f * Math.sin(animTime * 6.5f)));
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(18f * dp);
-            p.setColor(UiUtil.withAlpha(CORAL, al)); c.drawRect(0, 0, w, h, p);
+        // 多形态粒子
+        for (Spark sp : sparks) {
+            float a = UiUtil.clamp01(sp.life / sp.maxLife);
+            if (sp.kind == 0) {
+                float mag = Math.max(1f, (float) Math.hypot(sp.vx, sp.vy));
+                float len = Math.max(3.5f * dp, mag * 0.045f);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeWidth(sp.sz * 0.7f * a); p.setColor(UiUtil.withAlpha(sp.col, (int) (245 * a)));
+                c.drawLine(sp.x, sp.y, sp.x - (sp.vx / mag) * len, sp.y - (sp.vy / mag) * len, p);
+            } else if (sp.kind == 1) {
+                c.save(); c.translate(sp.x, sp.y); c.rotate((float) Math.toDegrees(sp.rot));
+                float s = sp.sz * (0.4f + 0.6f * a);
+                Path dpth = new Path(); dpth.moveTo(0, -s); dpth.lineTo(s * 0.7f, 0); dpth.lineTo(0, s); dpth.lineTo(-s * 0.7f, 0); dpth.close();
+                p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(sp.col, (int) (240 * a))); c.drawPath(dpth, p);
+                c.restore();
+            } else if (sp.kind == 2) {
+                c.save(); c.translate(sp.x, sp.y); c.rotate((float) Math.toDegrees(sp.rot));
+                p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(sp.col, (int) (235 * a)));
+                c.drawRect(-sp.sz * 0.6f, -sp.sz * 0.35f, sp.sz * 0.6f, sp.sz * 0.35f, p);
+                c.restore();
+            } else {
+                p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(sp.col, (int) (80 * a)));
+                c.drawCircle(sp.x, sp.y, sp.sz * (1.6f - 0.6f * a), p);
+            }
         }
+        // GPU 硬件加色辉光 + Kenney CC0 贴图特效合成层（暗烟衬底 + 加色火光/电弧/法阵/冲击波）
+        if (vfxRenderer != null) vfxRenderer.drawForeground(c);
+        // 抛物线物理伤害/回复飘字
+        for (FloatNumFx fn : floatNums) {
+            float a = UiUtil.clamp01(fn.life / fn.maxLife);
+            p.setStyle(Paint.Style.FILL); p.setTypeface(UiUtil.serifBold());
+            p.setTextAlign(Paint.Align.CENTER); p.setTextSize(22f * dp * (0.85f + 0.3f * a));
+            p.setColor(UiUtil.withAlpha(0xFF0A101A, (int) (220 * a)));
+            c.drawText(fn.text, fn.x + 1.5f * dp, fn.y + 1.5f * dp, p);
+            p.setColor(UiUtil.withAlpha(fn.col, (int) (255 * a)));
+            c.drawText(fn.text, fn.x, fn.y, p);
+        }
+        // 动作印记标牌
+        for (StampFx s : stamps) {
+            float t0 = 1f - UiUtil.clamp01(s.life / s.maxLife);
+            float sc = t0 < 0.16f ? 1.8f - (t0 / 0.16f) * 0.85f : (t0 < 0.28f ? 0.95f + (t0 - 0.16f) / 0.12f * 0.07f : 1.02f);
+            float alpha = t0 > 0.72f ? 1f - (t0 - 0.72f) / 0.28f : 1f;
+            c.save(); c.translate(s.x, s.y); c.rotate((float) Math.toDegrees(s.rot)); c.scale(sc, sc);
+            p.setTypeface(UiUtil.serifBold()); p.setTextSize(16f * dp);
+            float tw = Math.max(70f * dp, p.measureText(s.text) + 26f * dp);
+            RectF sr = new RectF(-tw / 2f, -17f * dp, tw / 2f, 17f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFF0D1624, (int) (232 * alpha))); c.drawRoundRect(sr, 9f * dp, 9f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * dp); p.setColor(UiUtil.withAlpha(s.col, (int) (255 * alpha))); c.drawRoundRect(sr, 9f * dp, 9f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(0xFFFFF4DF, (int) (255 * alpha)));
+            p.setTextAlign(Paint.Align.CENTER); c.drawText(s.text, 0, 5.5f * dp, p);
+            c.restore();
+        }
+    }
 
-        c.restore();
-
-        if (engine.gameOver && pacedQueue.isEmpty()) {
-            c.drawColor(0x990A101B);
-            UiUtil.drawPaperCard(c, modalRect, 20f * dp, CARD_IVORY, BRASS, 2.8f * dp, 6f * dp, p);
-            UiUtil.drawSeal(c, modalRect.centerX(), modalRect.top + 42f * dp, 48f * dp, "终", engine.winningTeam.color, true, p);
+    private void drawTopModals(Canvas c, int w, int h, float midX, float dp) {
+        if (showLog) {
+            float ll = seatRects[3].right + 10f * dp;
+            RectF lr = new RectF(ll, seatRects[2].bottom + 8f * dp, ll + 228f * dp, seatRects[2].bottom + 186f * dp);
+            UiUtil.drawPaperCard(c, lr, 11f * dp, 0xF5101B2C, BRASS, 1.8f * dp, 3f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
+            p.setTypeface(UiUtil.sansBold()); p.setTextSize(10.5f * dp); p.setColor(0xFFE1E7F0);
+            int st = Math.max(0, engine.logs.size() - 8);
+            float ly = lr.top + 20f * dp;
+            for (int i = st; i < engine.logs.size(); i++) {
+                String txt = engine.logs.get(i);
+                if (txt.length() > 19) txt = txt.substring(0, 19) + "…";
+                c.drawText("· " + txt, lr.left + 10f * dp, ly, p);
+                ly += 20f * dp;
+            }
+        }
+        if (inspectSeat >= 0 && inspectSeat < 4) {
+            c.drawColor(0x70080E18);
+            PlayerState ip = engine.players[inspectSeat];
+            float bw = Math.min(316f * dp, w * 0.56f), bh = 178f * dp;
+            RectF box = new RectF(midX - bw / 2f, h * 0.23f, midX + bw / 2f, h * 0.23f + bh);
+            UiUtil.drawPaperCard(c, box, 12f * dp, 0xFA0E1827, BRASS, 2f * dp, 4f * dp, p);
+            drawCornerTicks(c, box, BRASS_SOFT, 8f * dp, 1.4f * dp);
+            Bitmap bmp = shipBmps.get(ip.general.shipShape);
+            if (bmp != null) c.drawBitmap(bmp, null, new RectF(box.left + 14f * dp, box.top + 12f * dp, box.left + 58f * dp, box.top + 56f * dp), bmpPaint);
+            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
+            p.setTypeface(UiUtil.serifBold()); p.setColor(CARD_IVORY); p.setTextSize(16f * dp);
+            c.drawText(ip.general.name + " · " + ip.general.shipClass, box.left + 64f * dp, box.top + 27f * dp, p);
+            boolean sr = ip.isHuman || ip.revealedRole || !ip.alive;
+            p.setTypeface(UiUtil.sansBold()); p.setColor(sr ? ip.role.color : 0xFF98A9BF); p.setTextSize(10.5f * dp);
+            String dTxt = ip.seat == 0 ? "己方战舰" : "与你距离 " + engine.distance(0, ip.seat);
+            c.drawText("身份：" + (sr ? ip.role.label : "暗置") + "  耐久：" + ip.hp + "/" + ip.maxHp + "  " + dTxt, box.left + 64f * dp, box.top + 44f * dp, p);
+            SkillDef sk = ip.general.skills[0];
+            p.setColor(BRASS_SOFT); p.setTextSize(11f * dp);
+            c.drawText("招牌技【" + sk.name + "】", box.left + 16f * dp, box.top + 74f * dp, p);
+            p.setColor(IVORY_DIM); p.setTextSize(10.5f * dp);
+            c.drawText(sk.shortText, box.left + 16f * dp, box.top + 92f * dp, p);
+            p.setColor(0xFF8CD0E4); p.setTextSize(10.5f * dp);
+            String eqAll = buildEquipSummary(ip);
+            c.drawText("装备：" + (eqAll.isEmpty() ? "暂无" : eqAll), box.left + 16f * dp, box.top + 122f * dp, p);
+            p.setColor(0xC0D49A38); p.setTextAlign(Paint.Align.RIGHT); p.setTextSize(9.5f * dp);
+            c.drawText("点击任意处关闭", box.right - 14f * dp, box.bottom - 12f * dp, p);
+        }
+        if (showRules) {
+            c.drawColor(0x82080E18);
+            float bw = Math.min(410f * dp, w * 0.72f), bh = 236f * dp;
+            RectF box = new RectF(midX - bw / 2f, h * 0.16f, midX + bw / 2f, h * 0.16f + bh);
+            UiUtil.drawPaperCard(c, box, 14f * dp, 0xFA0D1624, BRASS, 2f * dp, 5f * dp, p);
+            drawCornerTicks(c, box, BRASS_SOFT, 10f * dp, 1.5f * dp);
             p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(UiUtil.serifBold()); p.setColor(0xFF1A2233); p.setTextSize(22f * dp);
-            c.drawText(engine.winnerText, modalRect.centerX(), modalRect.top + 96f * dp, p);
-            p.setTypeface(UiUtil.sansBold()); p.setColor(0xFF566073); p.setTextSize(12.5f * dp);
-            c.drawText("你的身份：" + me.role.label + " · 舰长：" + me.general.name + "（" + me.general.shipClass + "）", modalRect.centerX(), modalRect.top + 124f * dp, p);
-            String all = "";
-            for (int i = 0; i < 4; i++) { if (i > 0) all += "  "; all += engine.players[i].general.name + "(" + engine.players[i].role.seal + ")"; }
-            c.drawText(all, modalRect.centerX(), modalRect.top + 146f * dp, p);
-            UiUtil.drawButton(c, modalRetry, "再来一航", CORAL, CARD_IVORY, 2f * dp, 3f * dp, 0f, p, 14f * dp);
-            UiUtil.drawButton(c, modalHome, "返回大厅", 0xFFE5DECF, 0xFF1A2233, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+            p.setTypeface(UiUtil.serifBold()); p.setColor(CARD_IVORY); p.setTextSize(17f * dp);
+            c.drawText("星海四舰 · 一分钟上手", midX, box.top + 28f * dp, p);
+            String[] lines = {
+                "旗舰（5耐久，开局亮明）：击沉全部叛军与独行客获胜",
+                "叛军×2（4耐久）：联手击沉旗舰即胜；击破叛军摸 3 牌",
+                "独行客（4耐久）：活到最后与旗舰单挑并击沉旗舰获胜",
+                "摸2牌→出牌限1炮→弃至耐久，第9轮起多摸1，第11轮起伤害+1",
+                "距离：相邻距 1、对角距 2；武器改射程，引擎改距离",
+                "秘诀：卡面副标即用途；敌舰右上标距离；【反制】可截断战术"
+            };
+            p.setTextAlign(Paint.Align.LEFT); p.setTypeface(UiUtil.sansBold()); p.setColor(IVORY_DIM); p.setTextSize(10.5f * dp);
+            float ly = box.top + 60f * dp;
+            for (String ln : lines) { c.drawText("• " + ln, box.left + 18f * dp, ly, p); ly += 24f * dp; }
+            p.setTextAlign(Paint.Align.CENTER); p.setColor(BRASS_SOFT); p.setTextSize(10f * dp);
+            c.drawText("点击画面任意处关闭", midX, box.bottom - 14f * dp, p);
         }
+    }
+
+    private void drawGameOverModal(Canvas c, PlayerState me, float dp) {
+        c.drawColor(0x990A101B);
+        UiUtil.drawPaperCard(c, modalRect, 20f * dp, CARD_IVORY, BRASS, 2.8f * dp, 6f * dp, p);
+        UiUtil.drawSeal(c, modalRect.centerX(), modalRect.top + 42f * dp, 48f * dp, "终", engine.winningTeam == null ? 0xFF64748A : engine.winningTeam.color, true, p);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(UiUtil.serifBold()); p.setColor(0xFF1A2233); p.setTextSize(22f * dp);
+        c.drawText(engine.winnerText, modalRect.centerX(), modalRect.top + 96f * dp, p);
+        p.setTypeface(UiUtil.sansBold()); p.setColor(0xFF566073); p.setTextSize(12.5f * dp);
+        c.drawText("你的身份：" + me.role.label + " · 战舰：" + me.general.name + "（" + me.general.shipClass + "）", modalRect.centerX(), modalRect.top + 124f * dp, p);
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < 4; i++) { if (i > 0) all.append("  "); all.append(engine.players[i].general.name).append("(").append(engine.players[i].role.seal).append(")"); }
+        c.drawText(all.toString(), modalRect.centerX(), modalRect.top + 146f * dp, p);
+        UiUtil.drawButton(c, modalRetry, "再来一航", CORAL, CARD_IVORY, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+        UiUtil.drawButton(c, modalHome, "返回大厅", 0xFFE5DECF, 0xFF1A2233, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+    }
+
+    private String buildEquipSummary(PlayerState ps) {
+        List<String> list = new ArrayList<>();
+        if (ps.weapon != null) list.add(ps.weapon.def.name);
+        if (ps.armor != null) list.add(ps.armor.def.name);
+        if (ps.horsePlus != null) list.add("远距+1");
+        if (ps.horseMinus != null) list.add("追击-1");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) { if (i > 0) sb.append(" · "); sb.append(list.get(i)); }
+        return sb.toString();
     }
 
     private void drawDarkBtn(Canvas c, RectF r, String txt, int bg, int fg, float dp, float tsz) {
         p.setStyle(Paint.Style.FILL); p.setColor(bg); c.drawRoundRect(r, 9f * dp, 9f * dp, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * dp); p.setColor(0xAAD19335);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * dp); p.setColor(0xB8D49A38);
         c.drawRoundRect(r, 9f * dp, 9f * dp, p);
         p.setStyle(Paint.Style.FILL); p.setColor(fg);
         p.setTypeface(UiUtil.sansBold()); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(tsz);
@@ -833,120 +1724,119 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         c.drawText(txt, r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, p);
     }
 
-    /** 简约几何飞船模型（10 款可辨识轮廓，干净轻巧） */
-    private void drawShipIcon(Canvas c, float cx, float cy, float sz, String shape, int col, float dp) {
-        c.save(); c.translate(cx, cy);
-        // 微弱尾焰
-        p.setStyle(Paint.Style.FILL); p.setColor(0x88F7CA74);
-        c.drawCircle(-sz * 0.44f, 0, sz * 0.14f, p);
-        Path hull = new Path();
-        if ("striker".equals(shape) || "interceptor".equals(shape)) {
-            hull.moveTo(sz * 0.48f, 0); hull.lineTo(-sz * 0.28f, -sz * 0.36f);
-            hull.lineTo(-sz * 0.12f, 0); hull.lineTo(-sz * 0.28f, sz * 0.36f); hull.close();
-        } else if ("dread".equals(shape) || "tender".equals(shape)) {
-            hull.addRoundRect(-sz * 0.38f, -sz * 0.28f, sz * 0.40f, sz * 0.28f, sz * 0.10f, sz * 0.10f, Path.Direction.CW);
-        } else if ("corona".equals(shape)) {
-            hull.addCircle(0, 0, sz * 0.26f, Path.Direction.CW);
-        } else {
-            hull.moveTo(sz * 0.46f, 0); hull.lineTo(sz * 0.08f, -sz * 0.26f);
-            hull.lineTo(-sz * 0.38f, -sz * 0.22f); hull.lineTo(-sz * 0.30f, 0);
-            hull.lineTo(-sz * 0.38f, sz * 0.22f); hull.lineTo(sz * 0.08f, sz * 0.26f); hull.close();
-        }
-        p.setColor(col); c.drawPath(hull, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f * dp); p.setColor(CARD_IVORY); c.drawPath(hull, p);
-        // 驾驶舱/星核小窗
-        p.setStyle(Paint.Style.FILL); p.setColor(CARD_IVORY);
-        c.drawCircle(sz * 0.08f, 0, sz * 0.10f, p);
-        c.restore();
-    }
-
     private void drawSeat(Canvas c, PlayerState ps, RectF r, boolean isTurn, boolean isTargetable, float dp) {
-        float sx = ps.shakeT > 0f ? (float) Math.sin(ps.shakeT * 36f) * 6f * dp * ps.shakeT : 0f;
-        float dx = ps.dodgeShift > 0f ? (float) Math.sin(ps.dodgeShift * Math.PI) * 14f * dp : 0f;
-        c.save(); c.translate(sx + dx, 0f);
+        float sx = ps.shakeT > 0f ? (float) Math.sin(ps.shakeT * 38f) * 5f * dp * ps.shakeT : 0f;
+        c.save(); c.translate(sx, 0f);
 
-        int border = isTargetable ? CORAL : (isTurn ? BRASS : 0x88687A96);
-        int bg = ps.alive ? 0xE618263C : 0xBB141B29;
-        p.setStyle(Paint.Style.FILL); p.setColor(bg); c.drawRoundRect(r, 14f * dp, 14f * dp, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((isTargetable || isTurn ? 3f : 1.8f) * dp);
-        p.setColor(border); c.drawRoundRect(r, 14f * dp, 14f * dp, p);
+        int border = isTargetable ? CORAL : (isTurn ? BRASS : 0x7A7488A4);
+        int bg = ps.alive ? 0xEB121E30 : 0xBC0F1521;
+        p.setStyle(Paint.Style.FILL); p.setColor(bg); c.drawRoundRect(r, 11f * dp, 11f * dp, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth((isTargetable || isTurn ? 2.4f : 1.4f) * dp);
+        p.setColor(border); c.drawRoundRect(r, 11f * dp, 11f * dp, p);
+        drawCornerTicks(c, r, isTargetable ? CORAL : (isTurn ? BRASS_SOFT : 0x55D49A38), 6f * dp, 1.3f * dp);
 
         if (ps.healGlow > 0.05f) {
-            p.setStrokeWidth(5f * dp * ps.healGlow); p.setColor(UiUtil.withAlpha(EMERALD, (int) (190 * ps.healGlow)));
-            c.drawRoundRect(r.left - 3f * dp, r.top - 3f * dp, r.right + 3f * dp, r.bottom + 3f * dp, 16f * dp, 16f * dp, p);
-        }
-        if (ps.shieldGlow > 0.05f) {
-            p.setStrokeWidth(5f * dp * ps.shieldGlow); p.setColor(UiUtil.withAlpha(CYAN, (int) (190 * ps.shieldGlow)));
-            c.drawRoundRect(r.left - 3f * dp, r.top - 3f * dp, r.right + 3f * dp, r.bottom + 3f * dp, 16f * dp, 16f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4f * dp * ps.healGlow); p.setColor(UiUtil.withAlpha(EMERALD, (int) (185 * ps.healGlow)));
+            c.drawRoundRect(r.left - 3f * dp, r.top - 3f * dp, r.right + 3f * dp, r.bottom + 3f * dp, 13f * dp, 13f * dp, p);
         }
         if (ps.flashT > 0.05f) {
-            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(CORAL, (int) (125 * ps.flashT)));
-            c.drawRoundRect(r, 14f * dp, 14f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(UiUtil.withAlpha(CORAL, (int) (115 * ps.flashT)));
+            c.drawRoundRect(r, 11f * dp, 11f * dp, p);
         }
 
-        // 简约飞船图标
-        float shipSz = Math.min(34f * dp, r.height() * 0.44f);
-        drawShipIcon(c, r.left + shipSz / 2f + 10f * dp, r.top + shipSz / 2f + 10f * dp, shipSz, ps.general.shipShape, ps.general.accentColor, dp);
-
-        float tx = r.left + shipSz + 18f * dp;
+        float tx = r.left + 11f * dp;
         p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
-        p.setTypeface(UiUtil.serifBold()); p.setColor(ps.alive ? CARD_IVORY : 0xFF7B8799); p.setTextSize(15f * dp);
-        c.drawText(ps.general.name, tx, r.top + 25f * dp, p);
+        p.setTypeface(UiUtil.serifBold()); p.setColor(ps.alive ? CARD_IVORY : 0xFF7C8899); p.setTextSize(13.5f * dp);
+        c.drawText(ps.general.name, tx, r.top + 19f * dp, p);
 
         boolean showRole = ps.isHuman || ps.revealedRole || !ps.alive;
-        p.setTypeface(UiUtil.sansBold()); p.setColor(showRole ? ps.role.color : 0xFF93A3B8); p.setTextSize(10.5f * dp);
-        c.drawText((showRole ? ps.role.label : "暗置") + " · 牌 " + ps.hand.size(), tx, r.top + 41f * dp, p);
+        p.setTypeface(UiUtil.sansBold()); p.setColor(showRole ? ps.role.color : 0xFF98A9BF); p.setTextSize(9.5f * dp);
+        c.drawText((showRole ? ps.role.label : "暗置") + " · 牌 " + ps.hand.size(), tx, r.top + 33f * dp, p);
 
-        float hpY = r.top + 56f * dp;
+        if (ps.seat != 0 && ps.alive) {
+            int dVal = engine.distance(0, ps.seat);
+            RectF dr = new RectF(r.right - 32f * dp, r.top + 7f * dp, r.right - 6f * dp, r.top + 21f * dp);
+            p.setStyle(Paint.Style.FILL); p.setColor(isTargetable ? 0xE6CF4E3D : 0xD80D1624); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f * dp); p.setColor(isTargetable ? 0xFFFFB3A3 : 0x7AD49A38); c.drawRoundRect(dr, 5f * dp, 5f * dp, p);
+            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setColor(isTargetable ? CARD_IVORY : BRASS_SOFT); p.setTextSize(8.8f * dp);
+            c.drawText("距" + dVal, dr.centerX(), dr.centerY() + 3f * dp, p);
+        }
+        if (!ps.judges.isEmpty() && ps.alive) UiUtil.drawSeal(c, r.right - 15f * dp, r.top + 34f * dp, 15f * dp, "禁", BRASS, true, p);
+        if (ps.drunk && ps.alive) UiUtil.drawSeal(c, r.right - (!ps.judges.isEmpty() ? 33f : 15f) * dp, r.top + 34f * dp, 15f * dp, "蓄", AMBER, true, p);
+
+        // 菱形耐久格
+        float hpY = r.top + 47f * dp;
         for (int i = 0; i < ps.maxHp; i++) {
-            float hx = r.left + 14f * dp + i * 14f * dp;
+            float hx = r.left + 14f * dp + i * 13f * dp;
+            c.save(); c.translate(hx, hpY); c.rotate(45f);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(i < ps.hp ? (ps.hp == 1 ? CORAL : EMERALD) : 0x33F5EFE2);
-            c.drawCircle(hx, hpY, 4.6f * dp, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(0xBBF5EFE2);
-            c.drawCircle(hx, hpY, 4.6f * dp, p);
-        }
-
-        String eq = "";
-        if (ps.weapon != null) eq += ps.weapon.def.seal + " ";
-        if (ps.armor != null) eq += ps.armor.def.seal + " ";
-        if (ps.horsePlus != null) eq += "+1 ";
-        if (ps.horseMinus != null) eq += "-1 ";
-        if (!ps.judges.isEmpty()) eq += "锚 ";
-        if (!eq.isEmpty() && r.height() >= 82f * dp) {
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFF9ED4E6); p.setTextSize(10.5f * dp);
-            c.drawText("装：" + eq.trim(), r.left + 12f * dp, r.bottom - 10f * dp, p);
-        }
-        if (!ps.alive) {
-            c.save(); c.translate(r.centerX(), r.centerY()); c.rotate(-14f);
-            UiUtil.drawSeal(c, 0, 0, 40f * dp, "毁", CORAL, false, p);
+            p.setColor(i < ps.hp ? (ps.hp == 1 ? CORAL : EMERALD) : 0x28F5EFE2);
+            c.drawRect(-3.5f * dp, -3.5f * dp, 3.5f * dp, 3.5f * dp, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f * dp);
+            p.setColor(i < ps.hp ? 0xCCF5EFE2 : 0x55F5EFE2);
+            c.drawRect(-3.5f * dp, -3.5f * dp, 3.5f * dp, 3.5f * dp, p);
             c.restore();
         }
-        if (ps.bubbleTimer > 0f && !ps.bubbleText.isEmpty() && ps.alive) {
-            float bx = r.centerX(), by = ps.seat == 2 ? r.bottom + 14f * dp : r.top - 14f * dp;
-            p.setTextSize(10.5f * dp); float bw2 = p.measureText(ps.bubbleText) + 18f * dp;
-            RectF br = new RectF(bx - bw2 / 2f, by - 11f * dp, bx + bw2 / 2f, by + 11f * dp);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xF5F5EFE2); c.drawRoundRect(br, 6f * dp, 6f * dp, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(0xFF1A2233); c.drawRoundRect(br, 6f * dp, 6f * dp, p);
-            p.setStyle(Paint.Style.FILL); p.setColor(0xFF1A2233); p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(ps.bubbleText, bx, by + 4f * dp, p);
+
+        SkillDef sk = ps.general.skills[0];
+        String eqAll = buildEquipSummary(ps);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setTypeface(UiUtil.sansBold());
+        if (ps.seat == 2) {
+            p.setColor(0xFFC8D5E4); p.setTextSize(9f * dp);
+            c.drawText("技：" + sk.name + " · " + sk.badgeText, r.left + 96f * dp, r.top + 49f * dp, p);
+            if (!eqAll.isEmpty()) { p.setColor(0xFF8CD0E4); c.drawText("装：" + eqAll, r.left + 96f * dp, r.top + 33f * dp, p); }
+        } else {
+            p.setColor(BRASS_SOFT); p.setTextSize(9.2f * dp);
+            c.drawText("【" + sk.name + "】", r.left + 9f * dp, r.top + 66f * dp, p);
+            p.setColor(0xFFC5D1E0); p.setTextSize(8.8f * dp);
+            c.drawText(sk.badgeText, r.left + 10f * dp, r.top + 80f * dp, p);
+            if (!eqAll.isEmpty()) {
+                p.setColor(0xFF8CD0E4); p.setTextSize(8.8f * dp);
+                c.drawText("装：" + eqAll, r.left + 10f * dp, r.bottom - 9f * dp, p);
+            }
+        }
+        if (!ps.alive) {
+            c.save(); c.translate(r.centerX(), r.centerY()); c.rotate(-12f);
+            UiUtil.drawSeal(c, 0, 0, 36f * dp, "毁", CORAL, false, p);
+            c.restore();
         }
         c.restore();
     }
 
-    private void drawCardFace(Canvas c, RectF r, CardInst card, boolean highlight, float dp, float textScale) {
-        UiUtil.drawPaperCard(c, r, 9f * dp, CARD_IVORY, highlight ? BRASS : 0xFF202A3A,
-            (highlight ? 2.8f : 1.8f) * dp, 3f * dp, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.0f * dp); p.setColor(UiUtil.withAlpha(card.def.color, 120));
-        c.drawRoundRect(r.left + 4f * dp, r.top + 4f * dp, r.right - 4f * dp, r.bottom - 4f * dp, 6f * dp, 6f * dp, p);
+    private void drawCardFace(Canvas c, RectF r, CardInst card, boolean highlight, boolean dimmed, float dp, float textScale) {
+        int save = dimmed ? c.saveLayerAlpha(r.left - 4f * dp, r.top - 4f * dp, r.right + 4f * dp, r.bottom + 6f * dp, 115) : c.save();
+        UiUtil.drawPaperCard(c, r, 9f * dp, CARD_IVORY, highlight ? BRASS : 0xFF222E40,
+            (highlight ? 2.6f : 1.7f) * dp, 3f * dp, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(card.def.color);
+        c.drawRoundRect(r.left + 4f * dp, r.top + 4f * dp, r.right - 4f * dp, r.top + 8f * dp, 2f * dp, 2f * dp, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.0f * dp); p.setColor(UiUtil.withAlpha(card.def.color, 90));
+        c.drawRoundRect(r.left + 4f * dp, r.top + 10f * dp, r.right - 4f * dp, r.bottom - 4f * dp, 5f * dp, 5f * dp, p);
+
+        // 23 张牌各自专属的铜版蚀刻星图徽纹与特殊边框饰件
+        if (r.width() >= 52f * dp) {
+            CardArt.drawCardEmblem(c, card.def.id, r.centerX(), r.top + r.height() * 0.48f, r.width() * 0.72f, card.def.color, dp, p);
+            CardArt.drawCardFrameAccent(c, r, card, highlight, dp, p);
+        }
+
         p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
-        p.setTypeface(UiUtil.sansBold()); p.setColor(card.suit.color); p.setTextSize(10.5f * dp * textScale);
-        c.drawText(card.suit.glyph + card.rankLabel(), r.left + 6f * dp, r.top + 15f * dp, p);
+        p.setTypeface(UiUtil.sansBold()); p.setColor(card.suit.color); p.setTextSize(10f * dp * textScale);
+        c.drawText(card.suit.glyph + card.rankLabel(), r.left + 6f * dp, r.top + 21f * dp, p);
+        String kLbl = card.def.kind == CardKind.BASIC ? "基" : card.def.kind == CardKind.TRICK ? "术" : "装";
+        p.setTextAlign(Paint.Align.RIGHT); p.setColor(0x74202A3A); p.setTextSize(8.5f * dp * textScale);
+        c.drawText(kLbl, r.right - 6f * dp, r.top + 20f * dp, p);
+
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(UiUtil.serifBold()); p.setColor(card.def.color);
         String nm = card.def.name;
-        p.setTextSize((nm.length() <= 2 ? 19f : 12.5f) * dp * textScale);
-        c.drawText(nm, r.centerX(), r.centerY() + 2f * dp, p);
-        UiUtil.drawSeal(c, r.centerX(), r.bottom - 18f * dp, 18f * dp, card.def.seal, card.def.color, true, p);
+        float nsz = nm.length() <= 2 ? 17.5f : nm.length() == 3 ? 13.5f : 11.2f;
+        p.setTextSize(nsz * dp * textScale);
+        c.drawText(nm, r.centerX(), r.top + r.height() * 0.49f, p);
+
+        if (card.def.tag != null && !card.def.tag.isEmpty() && r.width() >= 54f * dp) {
+            p.setTypeface(UiUtil.sansBold()); p.setColor(0xFF47413B); p.setTextSize(8f * dp * textScale);
+            c.drawText(card.def.tag, r.centerX(), r.top + r.height() * 0.67f, p);
+        }
+        UiUtil.drawSeal(c, r.centerX(), r.bottom - 15f * dp, 16f * dp, card.def.seal, card.def.color, true, p);
+        c.restoreToCount(save);
     }
 
     private SkillDef findActiveSkill(PlayerState p) {
@@ -961,11 +1851,18 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (skillMode) {
             String gid = me.general.id;
             if ("zhouning".equals(gid)) return seat != 0 && selectedCard != null;
-            if ("xingzhuo".equals(gid)) return seat != 0 && selectedCard != null && !selectedCard.suit.isBlack && engine.distance(0, seat) <= 2;
+            if ("xingzhuo".equals(gid)) return seat != 0 && selectedCard != null && engine.distance(0, seat) <= 2;
             if ("suwen".equals(gid)) return selectedCard != null && !selectedCard.suit.isBlack && engine.players[seat].hp < engine.players[seat].maxHp;
             return false;
         }
         return selectedCard != null && engine.isValidTarget(me, selectedCard, seat);
+    }
+
+    private boolean hitSeatOrShip(int s, float x, float y) {
+        if (seatRects[s].contains(x, y)) return true;
+        PointF sp = shipPos(s);
+        float rad = shipSizes[s] * 0.56f;
+        return Math.hypot(x - sp.x, y - sp.y) <= rad;
     }
 
     @Override
@@ -981,12 +1878,16 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
         if (e.getAction() == MotionEvent.ACTION_DOWN) { downY = y; return true; }
         if (e.getAction() != MotionEvent.ACTION_UP) return true;
 
+        if (showRules) { showRules = false; audio.select(); return true; }
+        if (inspectSeat >= 0) { inspectSeat = -1; audio.select(); return true; }
+
         if (btnBack.contains(x, y)) { audio.select(); haptics.tap(); onBack.run(); return true; }
         if (btnReset.contains(x, y)) { audio.select(); haptics.tap(); startNewMatch(); return true; }
         if (btnSpeed.contains(x, y)) { fastSpeed = !fastSpeed; audio.select(); haptics.tap(); return true; }
         if (btnLog.contains(x, y)) { showLog = !showLog; audio.select(); haptics.tap(); return true; }
+        if (btnRules.contains(x, y)) { showRules = !showRules; showLog = false; audio.select(); haptics.tap(); return true; }
 
-        if (engine.phase == CardEngine.Phase.NEED_DODGE || engine.phase == CardEngine.Phase.NEED_SHA || engine.phase == CardEngine.Phase.NEED_PEACH) {
+        if (engine.isWaitingHumanResponse()) {
             if (btnPass.contains(x, y)) { audio.select(); selectedCard = null; engine.humanRespond(null); drainEngineFx(); return true; }
             if (btnEnd.contains(x, y) && selectedCard != null) { CardInst c = selectedCard; selectedCard = null; engine.humanRespond(c); drainEngineFx(); return true; }
             CardInst hit = hitHand(x, y);
@@ -997,7 +1898,10 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             return true;
         }
 
-        if (engine.phase != CardEngine.Phase.PLAY || engine.turnSeat != 0) return true;
+        if (engine.phase != CardEngine.Phase.PLAY || engine.turnSeat != 0) {
+            for (int s = 0; s < 4; s++) if (hitSeatOrShip(s, x, y)) { inspectSeat = s; audio.select(); return true; }
+            return true;
+        }
         if (btnEnd.contains(x, y)) {
             audio.select(); haptics.tap(); selectedCard = null; skillMode = false;
             engine.humanEndPlay(); drainEngineFx(); aiTimer = 0.65f; return true;
@@ -1015,7 +1919,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
             return true;
         }
         for (int s = 0; s < 4; s++) {
-            if (seatRects[s].contains(x, y)) {
+            if (hitSeatOrShip(s, x, y)) {
                 if (skillMode && selectedCard != null) {
                     if (engine.tryHumanSkill(s, selectedCard)) { selectedCard = null; skillMode = false; drainEngineFx(); }
                     else { audio.invalid(); haptics.invalid(); }
@@ -1025,6 +1929,7 @@ public class CardGameView extends View implements Choreographer.FrameCallback {
                     CardInst c = selectedCard; selectedCard = null;
                     engine.humanPlayCard(c, s); drainEngineFx(); return true;
                 }
+                if (selectedCard == null && !skillMode) { inspectSeat = s; audio.select(); return true; }
             }
         }
         CardInst hit = hitHand(x, y);
