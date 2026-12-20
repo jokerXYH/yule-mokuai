@@ -4,16 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 四人身份策略卡牌基础数据结构（供引擎、AI、渲染与平衡模拟共用）。
+ * 星海四舰 —— 基础数据结构（深空奇幻策略卡牌，供引擎、AI、渲染与平衡压测共用）。
  */
 public final class CardTypes {
     private CardTypes() {}
 
     public enum Suit {
-        SPADE("♠", 0xFF201B18, true),
-        CLUB("♣", 0xFF201B18, true),
-        HEART("♥", 0xFFC1352B, false),
-        DIAMOND("♦", 0xFFC1352B, false);
+        SPADE("♠", 0xFF1F2B3E, true),
+        CLUB("♣", 0xFF1F2B3E, true),
+        HEART("♥", 0xFFC74636, false),
+        DIAMOND("♦", 0xFFC74636, false);
 
         public final String glyph;
         public final int color;
@@ -26,10 +26,10 @@ public final class CardTypes {
     }
 
     public enum Role {
-        LORD("主公", "主", 0xFFB83227),
-        LOYAL("忠臣", "忠", 0xFFD18F2A),
-        REBEL("反贼", "反", 0xFF3E7057),
-        SPY("内奸", "内", 0xFF274C5E);
+        LORD("船长", "长", 0xFFD99335),
+        LOYAL("护卫", "护", 0xFF478C9E),
+        REBEL("叛军", "叛", 0xFFC74636),
+        SPY("独行客", "客", 0xFF5FA387);
 
         public final String label;
         public final String seal;
@@ -56,7 +56,7 @@ public final class CardTypes {
         public final int aiValue;
         public final String seal;
         public final int color;
-        public final int range; // 仅武器有效
+        public final int range;
 
         public CardDef(String id, String name, CardKind kind, SubType sub,
                        String shortRule, int aiValue, String seal, int color, int range) {
@@ -103,7 +103,8 @@ public final class CardTypes {
     public static final class GeneralDef {
         public final String id;
         public final String name;
-        public final String courtesy;
+        public final String shipClass; // 极简船型名
+        public final String shipShape; // cruiser/striker/recon/carrier/blade/interceptor/tender/corona/medic/dread
         public final String faction;
         public final int hp;
         public final String seal;
@@ -117,13 +118,13 @@ public final class CardTypes {
         public final float aiNullify;
         public final float aiEquip;
 
-        public GeneralDef(String id, String name, String courtesy, String faction, int hp,
+        public GeneralDef(String id, String name, String shipClass, String shipShape, String faction, int hp,
                           String seal, int accentColor, SkillDef[] skills,
                           String quotePlay, String quoteHurt,
                           float aiAggro, float aiDef, float aiPeach, float aiNullify, float aiEquip) {
-            this.id = id; this.name = name; this.courtesy = courtesy; this.faction = faction;
-            this.hp = hp; this.seal = seal; this.accentColor = accentColor; this.skills = skills;
-            this.quotePlay = quotePlay; this.quoteHurt = quoteHurt;
+            this.id = id; this.name = name; this.shipClass = shipClass; this.shipShape = shipShape;
+            this.faction = faction; this.hp = hp; this.seal = seal; this.accentColor = accentColor;
+            this.skills = skills; this.quotePlay = quotePlay; this.quoteHurt = quoteHurt;
             this.aiAggro = aiAggro; this.aiDef = aiDef; this.aiPeach = aiPeach;
             this.aiNullify = aiNullify; this.aiEquip = aiEquip;
         }
@@ -145,10 +146,12 @@ public final class CardTypes {
         public final List<CardInst> judges = new ArrayList<>();
 
         public int shaUsed = 0;
+        public int extraShaLimit = 0;
+        public int extraDrawNext = 0;
         public boolean drunk = false;
         public boolean skillUsed = false;
         public boolean revealedRole = false;
-        public float[] loyaltyGuess = new float[4]; // >0 像忠臣, <0 像反贼（从全局视角估计）
+        public float[] loyaltyGuess = new float[4];
 
         // 视觉反馈态
         public String bubbleText = "";
@@ -156,6 +159,7 @@ public final class CardTypes {
         public float shakeT = 0f;
         public float flashT = 0f;
         public float healGlow = 0f;
+        public float shieldGlow = 0f;
         public float dodgeShift = 0f;
         public float deathStamp = 0f;
 
@@ -171,6 +175,10 @@ public final class CardTypes {
 
         public int attackRange() {
             return weapon != null ? Math.max(1, weapon.def.range) : 1;
+        }
+
+        public int handLimit() {
+            return Math.max(0, hp) + ("tieyue".equals(general.id) ? 1 : 0);
         }
 
         public int equipCount() {
@@ -206,11 +214,12 @@ public final class CardTypes {
         }
     }
 
-    /** 跨层视觉/音效/触觉事件，由引擎发出，由渲染层按时间轴播放 */
+    /** 编排式视觉/音效事件（含明确招式类型，确保每次出牌通顺可见） */
     public static final class FxEvent {
         public enum Type {
-            FLY_CARD, SLASH_ARC, DODGE_BLUR, STAMP_SLAM, HEAL_BLOOM, HURT_FLASH,
-            LINK_ARROW, DEATH_STAMP, LOG_ONLY, SHUFFLE
+            FLY_CARD, LASER_BEAM, DODGE_WARP, SHIELD_HEX, STAMP_SLAM, HEAL_BLOOM,
+            HURT_FLASH, METEOR_RAIN, GRAVITY_WAVE, FIRE_CORONA, TETHER_PULL,
+            DUEL_CLASH, OVERLOAD_AURA, SWAP_PORTAL, DEATH_STAMP, SHUFFLE
         }
         public final Type type;
         public final int fromSeat;

@@ -101,7 +101,7 @@ button:active { transform: translateY(2px); }
   align-items: center;
   padding: 22px 20px;
   border-radius: 20px;
-  background: radial-gradient(circle at 86% 24%, #523b2c 0%, var(--wood) 68%);
+  background: radial-gradient(circle at 86% 24%, #263f5e 0%, #0e1626 70%);
   border: 2.8px solid var(--ink);
   box-shadow: 0 6px 0 var(--ink);
   color: #faf3e6;

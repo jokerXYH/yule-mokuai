@@ -200,11 +200,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         p.setTypeface(UiUtil.serifBold());
         p.setTextAlign(Paint.Align.LEFT);
         p.setTextSize(23f * dp);
-        c.drawText("墨弈游廊", 66f * dp, headerMid + 3f * dp, p);
+        c.drawText("星图游廊", 66f * dp, headerMid + 3f * dp, p);
         p.setTypeface(UiUtil.sansBold());
         p.setColor(UiUtil.INK_MUTED);
         p.setTextSize(11f * dp);
-        c.drawText("手作三艺 · 原生畅玩", 67f * dp, headerMid + 17f * dp, p);
+        c.drawText("深空三艺 · 原生畅玩", 67f * dp, headerMid + 17f * dp, p);
 
         drawIconBtn(c, btnSound, prefs.isSoundOn() ? "音" : "静", prefs.isSoundOn() ? UiUtil.PAPER_CARD : UiUtil.PAPER_WARM, pressAnim[3], dp);
         drawIconBtn(c, btnHaptic, prefs.isHapticOn() ? "震" : "平", prefs.isHapticOn() ? UiUtil.PAPER_CARD : UiUtil.PAPER_WARM, pressAnim[4], dp);
@@ -234,12 +234,12 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             p.setTypeface(UiUtil.serifBold());
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(20f * dp);
-            c.drawText("墨弈游廊 · 原生版", modalRect.centerX(), modalRect.top + 42f * dp, p);
+            c.drawText("星图游廊 · 原生版", modalRect.centerX(), modalRect.top + 42f * dp, p);
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.INK_SOFT);
             p.setTextSize(13f * dp);
             String[] lines = {
-                "• 烽火四局：横屏四人身份博弈，10 位原创重构武将",
+                "• 星海四舰：深空横屏四人博弈，10 款飞船与连贯特效",
                 "• 琉璃消消：点消 + 滑换三消双模式，含道具组合",
                 "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
                 "纯本地运行 · 无广告 · 无账号 · 成绩存于本机"
@@ -284,51 +284,51 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         RectF sr = new RectF(r.left, r.top + dy, r.right, r.bottom + dy);
         float rad = 20f * dp;
 
-        UiUtil.drawPaperCard(c, sr, rad, UiUtil.WOOD_DARK, UiUtil.INK, 2.8f * dp, Math.max(0f, off - dy), p);
+        UiUtil.drawPaperCard(c, sr, rad, 0xFF142034, UiUtil.INK, 2.8f * dp, Math.max(0f, off - dy), p);
         c.save();
         Path clip = new Path();
         clip.addRoundRect(sr, rad, rad, Path.Direction.CW);
         c.clipPath(clip);
 
-        // 案几底纹与内衬宣纸角标
+        // 深空星云晕与轨迹环
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFF473427);
+        p.setColor(0xFF1E324D);
         c.drawCircle(sr.right - 26f * dp, sr.top + 38f * dp, sr.height() * 0.85f, p);
-        p.setColor(0x28D18F2A);
+        p.setColor(0x30D18F2A);
         c.drawCircle(sr.right - 64f * dp, sr.centerY(), sr.height() * 0.42f, p);
 
-        // 右侧装饰：三张错落倾斜的手绘水墨卡牌
+        // 右侧装饰：三张错落倾斜的星海指令牌
         float cw = 68f * dp, ch = 98f * dp;
         float baseCx = sr.right - 88f * dp, baseCy = sr.centerY() + 6f * dp;
         float bob = (float) Math.sin(time * 2.1f) * 3.5f * dp;
-        drawMiniDeckCard(c, baseCx - 30f * dp, baseCy + 10f * dp + bob * 0.5f, cw, ch, -16f, "闪", "避", UiUtil.INDIGO, dp);
-        drawMiniDeckCard(c, baseCx + 28f * dp, baseCy + 12f * dp - bob * 0.6f, cw, ch, 15f, "桃", "济", UiUtil.BAMBOO, dp);
-        drawMiniDeckCard(c, baseCx, baseCy - 4f * dp + bob, cw * 1.08f, ch * 1.08f, -2f, "杀", "伐", UiUtil.CINNABAR, dp);
+        drawMiniDeckCard(c, baseCx - 30f * dp, baseCy + 10f * dp + bob * 0.5f, cw, ch, -16f, "盾", "避", 0xFF3E7FA0, dp);
+        drawMiniDeckCard(c, baseCx + 28f * dp, baseCy + 12f * dp - bob * 0.6f, cw, ch, 15f, "修", "济", 0xFF3F8E6F, dp);
+        drawMiniDeckCard(c, baseCx, baseCy - 4f * dp + bob, cw * 1.08f, ch * 1.08f, -2f, "击", "脉", 0xFFC74636, dp);
 
         // 左侧标题文案
         float tx = sr.left + 22f * dp;
         RectF badge = new RectF(tx, sr.top + 22f * dp, tx + 98f * dp, sr.top + 48f * dp);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(UiUtil.CINNABAR);
+        p.setColor(0xFFC74636);
         c.drawRoundRect(badge, 7f * dp, 7f * dp, p);
         p.setColor(UiUtil.PAPER_CARD);
         p.setTypeface(UiUtil.sansBold());
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(12f * dp);
         Paint.FontMetrics fm = p.getFontMetrics();
-        c.drawText("横屏 · 四人局", badge.centerX(), badge.centerY() - (fm.ascent + fm.descent) / 2f, p);
+        c.drawText("横屏 · 四舰局", badge.centerX(), badge.centerY() - (fm.ascent + fm.descent) / 2f, p);
 
         p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(UiUtil.serifBold());
         p.setColor(0xFFFAF3E6);
         p.setTextSize(32f * dp);
-        c.drawText("烽火四局", tx, sr.top + 96f * dp, p);
+        c.drawText("星海四舰", tx, sr.top + 96f * dp, p);
 
         p.setTypeface(UiUtil.sansBold());
-        p.setColor(0xFFD9CBB3);
+        p.setColor(0xFFD2DCE8);
         p.setTextSize(13f * dp);
-        c.drawText("一主双反一内 · 十位武将", tx, sr.top + 122f * dp, p);
-        c.drawText("宣纸印章桌游 · 拟人推理对手", tx, sr.top + 142f * dp, p);
+        c.drawText("船长·叛军·独行客 十艘战舰", tx, sr.top + 122f * dp, p);
+        c.drawText("深空奇幻开局 · 丰富招式特效", tx, sr.top + 142f * dp, p);
 
         RectF play = new RectF(tx, sr.bottom - 58f * dp, tx + 116f * dp, sr.bottom - 20f * dp);
         UiUtil.drawButton(c, play, "开案对弈 ▸", UiUtil.OCHRE_LIGHT, UiUtil.INK, 2f * dp, 3f * dp, press * 0.4f, p, 14f * dp);

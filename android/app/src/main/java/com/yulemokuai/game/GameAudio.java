@@ -15,7 +15,7 @@ public final class GameAudio {
     private final GamePrefs prefs;
     private final SoundPool pool;
     private final int sSelect, sInvalid, sPop, sRocket, sBomb, sOrb, sLand, sTileOk;
-    private final int sCard, sSlash, sDodge, sStamp, sHeal, sHurt, sWin;
+    private final int sCard, sSlash, sDodge, sStamp, sHeal, sHurt, sWin, sLaser, sShield;
 
     public GameAudio(Context ctx, GamePrefs prefs) {
         this.prefs = prefs;
@@ -43,6 +43,8 @@ public final class GameAudio {
         sHeal = pool.load(ctx, R.raw.sfx_heal, 1);
         sHurt = pool.load(ctx, R.raw.sfx_hurt, 1);
         sWin = pool.load(ctx, R.raw.sfx_win, 1);
+        sLaser = pool.load(ctx, R.raw.sfx_laser, 1);
+        sShield = pool.load(ctx, R.raw.sfx_shield, 1);
     }
 
     private void play(int id, float vol, float rate) {
@@ -71,6 +73,8 @@ public final class GameAudio {
     public void heal() { play(sHeal, 0.86f, 1.0f); }
     public void hurt() { play(sHurt, 0.92f, 1.0f); }
     public void win() { play(sWin, 0.90f, 1.0f); }
+    public void laser() { play(sLaser, 0.88f, 0.96f + (float) (Math.random() * 0.1)); }
+    public void shield() { play(sShield, 0.86f, 1.0f); }
 
     public void release() {
         pool.release();

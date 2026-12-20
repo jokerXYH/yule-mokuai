@@ -3,7 +3,7 @@ const GameAudio = (() => {
   const PENTATONIC = [1.0, 1.122, 1.26, 1.498, 1.682, 2.0, 2.245, 2.52];
   const NAMES = [
     "select", "invalid", "pop", "rocket", "bomb", "orb", "land", "tile_ok",
-    "card", "slash", "dodge", "stamp", "heal", "hurt", "win"
+    "card", "slash", "dodge", "stamp", "heal", "hurt", "win", "laser", "shield"
   ];
   let ctx = null;
   let loaded = false;
@@ -65,5 +65,7 @@ const GameAudio = (() => {
     heal: () => play("heal", 0.85, 1),
     hurt: () => play("hurt", 0.9, 1),
     win: () => play("win", 0.88, 1),
+    laser: () => play("laser", 0.86, 0.95 + Math.random() * 0.12),
+    shield: () => play("shield", 0.84, 1),
   };
 })();

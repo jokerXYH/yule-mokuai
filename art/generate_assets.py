@@ -75,20 +75,36 @@ def make_xuan_paper() -> None:
 
 def make_desk_wood() -> None:
     rng = random.Random(77)
-    w, h = 512, 256
-    img = Image.new("RGBA", (w, h), (58, 42, 31, 255))
+    w, h = 1280, 720
+    img = Image.new("RGBA", (w, h), (13, 21, 37, 255))
     px = img.load()
     for y in range(h):
-        band = math.sin(y * 0.11) * 6 + math.sin(y * 0.37) * 3 + rng.uniform(-2, 2)
+        yf = y / h
         for x in range(w):
-            ripple = math.sin(x * 0.012 + y * 0.045) * 4 + math.sin(x * 0.03 + math.sin(y * 0.06) * 2) * 3
-            grain = rng.randint(-3, 3)
-            delta = int(band + ripple + grain)
-            r = max(24, min(110, 66 + delta))
-            g = max(18, min(88, 48 + int(delta * 0.78)))
-            b = max(14, min(68, 36 + int(delta * 0.58)))
+            xf = x / w
+            # 单幅全屏深空星云渐变（零平铺接缝！低饱和绒蓝+暗青+极克制暖金星尘）
+            dx1, dy1 = xf - 0.24, yf - 0.30
+            dx2, dy2 = xf - 0.78, yf - 0.72
+            dx3, dy3 = xf - 0.52, yf - 0.45
+            neb1 = math.exp(-(dx1 * dx1 * 7.5 + dy1 * dy1 * 9.0))
+            neb2 = math.exp(-(dx2 * dx2 * 6.5 + dy2 * dy2 * 8.5))
+            core = math.exp(-(dx3 * dx3 * 5.0 + dy3 * dy3 * 5.5))
+            dither = rng.randint(-2, 2)
+            r = max(8, min(60, int(10 + core * 12 + neb1 * 10 + neb2 * 24 + dither)))
+            g = max(12, min(72, int(16 + core * 22 + neb1 * 28 + neb2 * 18 + dither)))
+            b = max(22, min(98, int(30 + core * 34 + neb1 * 42 + neb2 * 16 + dither)))
             px[x, y] = (r, g, b, 255)
+    ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for _ in range(180):
+        x, y = rng.randrange(w), rng.randrange(h)
+        al = rng.randint(45, 165)
+        col = rng.choice([(245, 240, 224, al), (190, 222, 248, al), (252, 220, 168, al)])
+        rad = 1 if rng.random() < 0.84 else 2
+        d.ellipse((x, y, x + rad, y + rad), fill=col)
+    img = Image.alpha_composite(img, ov)
     save_img(img, "tex_desk_wood")
+    save_img(img, "tex_deep_space")
 
 
 # -------------------- 2. 琉璃玉石棋子（超采样 4x 抗锯齿） --------------------
@@ -487,6 +503,25 @@ def gen_sounds() -> None:
             t = (i - st) / SR
             buf[i] += (math.sin(math.tau * f * t) + 0.25 * math.sin(math.tau * f * 2 * t)) * env_ad(t, 0.005, 0.28) * 0.35
     save_wav("sfx_win", buf)
+
+    # 16. 脉冲激光（清脆下降扫频）
+    n = int(SR * 0.22)
+    save_wav("sfx_laser", [
+        (math.sin(math.tau * (1080 * math.exp(-((i / SR) * 10.5)) + 160) * (i / SR)) * 0.72
+         + math.sin(math.tau * 220 * (i / SR)) * 0.22
+         + rng.uniform(-1, 1) * 0.25 * env_ad(i / SR, 0.001, 0.02))
+        * env_ad(i / SR, 0.002, 0.065)
+        for i in range(n)
+    ])
+
+    # 17. 能量偏转护盾（空灵共振）
+    n = int(SR * 0.26)
+    save_wav("sfx_shield", [
+        (math.sin(math.tau * (420 + 260 * (i / n)) * (i / SR)) * 0.55
+         + math.sin(math.tau * 840 * (i / SR)) * 0.30)
+        * math.sin((i / n) * math.pi)
+        for i in range(n)
+    ])
 
 
 def main() -> None:
