@@ -17,12 +17,12 @@ public class CardGameActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        UiUtil.enableImmersive(this, true);
         prefs = new GamePrefs(this);
         audio = new GameAudio(this, prefs);
         haptics = new GameHaptics(this, prefs);
         gameView = new CardGameView(this, prefs, audio, haptics, this::finish);
         setContentView(gameView);
+        UiUtil.enableImmersive(this, true);
     }
 
     @Override

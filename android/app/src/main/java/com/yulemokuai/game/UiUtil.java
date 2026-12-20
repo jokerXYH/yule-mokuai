@@ -39,10 +39,22 @@ public final class UiUtil {
     private UiUtil() {}
 
     public static void enableImmersive(Activity act, boolean fullscreen) {
+        if (act == null || act.getWindow() == null) return;
+        View decor = act.getWindow().getDecorView();
+        if (decor == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             act.getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController ctrl = act.getWindow().getInsetsController();
-            if (ctrl != null) {
+            Runnable apply = () -> {
+                if (act.isFinishing() || act.isDestroyed()) return;
+                WindowInsetsController ctrl = decor.getWindowInsetsController();
+                if (ctrl == null) {
+                    try {
+                        ctrl = act.getWindow().getInsetsController();
+                    } catch (Throwable ignored) {
+                        ctrl = null;
+                    }
+                }
+                if (ctrl == null) return;
                 if (fullscreen) {
                     ctrl.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
                     ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -54,6 +66,11 @@ public final class UiUtil {
                             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                     );
                 }
+            };
+            if (decor.isAttachedToWindow()) {
+                apply.run();
+            } else {
+                decor.post(apply);
             }
         } else {
             @SuppressWarnings("deprecation")
@@ -66,7 +83,7 @@ public final class UiUtil {
             } else {
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             }
-            act.getWindow().getDecorView().setSystemUiVisibility(flags);
+            decor.setSystemUiVisibility(flags);
         }
     }
 

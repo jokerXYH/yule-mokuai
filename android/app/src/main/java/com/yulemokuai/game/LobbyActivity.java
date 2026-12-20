@@ -17,7 +17,6 @@ public class LobbyActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        UiUtil.enableImmersive(this, false);
         prefs = new GamePrefs(this);
         audio = new GameAudio(this, prefs);
         haptics = new GameHaptics(this, prefs);
@@ -38,6 +37,7 @@ public class LobbyActivity extends AppCompatActivity {
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         });
         setContentView(lobbyView);
+        UiUtil.enableImmersive(this, false);
 
         updateChecker = new UpdateProvider.Checker(this, (available, latestVer) -> {
             if (lobbyView != null) lobbyView.setUpdateBadge(available, latestVer);

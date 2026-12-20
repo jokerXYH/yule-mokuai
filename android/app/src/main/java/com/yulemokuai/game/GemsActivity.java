@@ -12,12 +12,12 @@ public class GemsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        UiUtil.enableImmersive(this, false);
         prefs = new GamePrefs(this);
         audio = new GameAudio(this, prefs);
         haptics = new GameHaptics(this, prefs);
         gameView = new GemsGameView(this, prefs, audio, haptics, this::finish);
         setContentView(gameView);
+        UiUtil.enableImmersive(this, false);
     }
 
     @Override
