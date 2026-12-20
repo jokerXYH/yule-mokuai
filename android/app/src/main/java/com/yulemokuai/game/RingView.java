@@ -8,7 +8,6 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
-import androidx.appcompat.app.AlertDialog;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -23,7 +22,18 @@ final class RingView extends View {
     private static final long[] ORANGE = {bits(33),bits(40),bits(17,18,25,31),bits(15,17,18,25,32)};
     private static final String[] PICK = {"点亮起的蓝棋，准备落子。","选中蓝棋，试试跳远一点。","点蓝棋，把周围橙棋翻成蓝。","自由选点，一步翻转至少 3 枚橙棋。"};
     private static final String[] DROP = {"点实心点复制，原棋保留。","跳入空心圈，原位会腾空。","落子后，周围一圈橙棋都会变蓝。","挑一个能翻转至少 3 枚橙棋的位置。"};
-    private static final String RULES = "你执蓝棋先手。近一格复制，远两格跳跃，斜向也可以。落点周围八格的对方棋子都会翻转。\n\n无路可走自动让行。消灭对手或双方无路时，多子者胜。局面重复三次或满 160 手和棋。";
+    private static final String[] RULE_LINES = {
+        "• 你执蓝棋先手，近一格复制、远两格跳跃",
+        "• 斜向也可移动，落点周围八格敌子全翻转",
+        "• 无路可走时自动让行，多子一方获胜",
+        "• 局面重复三次或满 160 手判为和棋"
+    };
+
+    private static final int MODAL_NONE = 0;
+    private static final int MODAL_OVER = 1;
+    private static final int MODAL_LESSON = 2;
+    private static final int MODAL_RULES = 3;
+
     private final GamePrefs prefs;
     private final GameAudio audio;
     private final GameHaptics haptics;
@@ -33,12 +43,17 @@ final class RingView extends View {
     private final Bitmap blueStone, orangeStone, emblem;
     private final RectF grid = new RectF(), box = new RectF();
     private final RectF[] buttons = new RectF[6];
+    private final RectF modalCard = new RectF(), modalBtn1 = new RectF(), modalBtn2 = new RectF();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private Future<?> thinking;
     private int epoch;
     private RingEngine match = new RingEngine();
     private int selected=-1, previousSelection=-1, down=-1, step=-1;
-    private boolean replay, showHint, active, hard, dialogOpen;
+    private boolean replay, showHint, active, hard;
+    private int modalType = MODAL_NONE;
+    private String modalTitle = "";
+    private String[] modalLines = new String[0];
+    private String modalPrimaryText = "", modalSecondaryText = "";
     private long practiceBlue, practiceOrange;
     private String message="";
     private float topInset, bottomInset, dp, cell, top, left, width;
@@ -62,6 +77,7 @@ final class RingView extends View {
         if (!prefs.ringTrained()) guide(0);
     }
     private boolean teaching(){ return step>=0; }
+    private boolean dialogOpen(){ return modalType != MODAL_NONE; }
     private long blue(){ return teaching()?practiceBlue:match.blue; }
     private long orange(){ return teaching()?practiceOrange:match.orange; }
 
@@ -84,23 +100,23 @@ final class RingView extends View {
         thinking=null;
     }
     private void schedule() {
-        if (!active || teaching() || dialogOpen || afterMove!=null) return;
+        if (!active || teaching() || dialogOpen() || afterMove!=null) return;
         if (match.finished) {
             int diff=Long.bitCount(match.blue)-Long.bitCount(match.orange);
-            String title=match.draw||diff==0?"平局":diff>0?"蓝方胜利":"橙方胜利";
-            dialogOpen=true;
-            new AlertDialog.Builder(getContext()).setTitle(title)
-                    .setMessage(counts()+"\n最高占子 "+prefs.getBest("ring")+" 枚")
-                    .setCancelable(false)
-                    .setPositiveButton("再来一局",(d,i)->{dialogOpen=false; reset();})
-                    .setNegativeButton("返回大厅",(d,i)->home.run()).show();
+            modalType = MODAL_OVER;
+            modalTitle = match.draw||diff==0?"平局":diff>0?"蓝方胜利":"橙方胜利";
+            modalLines = new String[]{ counts(), "最高占子 " + prefs.getBest("ring") + " 枚" };
+            modalPrimaryText = "再来一局";
+            modalSecondaryText = "返回大厅";
+            if (diff > 0) { audio.win(); haptics.stamp(); }
+            invalidate();
         } else if (match.turn==2 && thinking==null) {
             removeCallbacks(launchAI);
             postDelayed(launchAI,190);
         }
     }
     private final Runnable launchAI = () -> {
-        if (!active || teaching() || dialogOpen || match.finished || match.turn!=2) return;
+        if (!active || teaching() || dialogOpen() || match.finished || match.turn!=2) return;
         final int key=++epoch;
         final long own=match.orange, other=match.blue;
         final boolean expert=hard;
@@ -127,6 +143,7 @@ final class RingView extends View {
     }
     private void reset(){
         cancelAI(); cancelMotion();
+        modalType = MODAL_NONE;
         selected=-1; message="";
         if (teaching()) guide(0);
         else match=new RingEngine();
@@ -134,6 +151,7 @@ final class RingView extends View {
     }
     private void guide(int n) {
         cancelAI(); cancelMotion();
+        modalType = MODAL_NONE;
         step=n; selected=-1; showHint=false; message="";
         practiceBlue=BLUE[n]; practiceOrange=ORANGE[n];
         invalidate();
@@ -142,7 +160,7 @@ final class RingView extends View {
         cancelMotion();
         prefs.markRingTrained();
         step=-1; selected=replay?previousSelection:-1;
-        message=""; dialogOpen=false;
+        message=""; modalType = MODAL_NONE;
         invalidate(); schedule();
     }
     private void lessonResult(boolean success) {
@@ -151,18 +169,20 @@ final class RingView extends View {
             message="还差一点。试试跳到橙棋之间，可点提示。";
         } else if (step<3) guide(step+1);
         else {
-            dialogOpen=true;
-            new AlertDialog.Builder(getContext()).setTitle("教学完成！").setMessage(RULES)
-                    .setCancelable(false)
-                    .setPositiveButton(replay?"返回对局":"开始对局",(d,i)->returnToMatch())
-                    .setNegativeButton("再看一遍",(d,i)->{dialogOpen=false;guide(0);}).show();
+            modalType = MODAL_LESSON;
+            modalTitle = "教学完成！";
+            modalLines = RULE_LINES;
+            modalPrimaryText = replay ? "返回对局" : "开始对局";
+            modalSecondaryText = "再看一遍";
+            audio.win(); haptics.stamp();
+            invalidate();
         }
     }
     private void bad(String text){
         message=text; audio.invalid(); haptics.invalid(); invalidate();
     }
     private void select(int i){
-        if (afterMove!=null || (!teaching() && (match.turn!=1 || match.finished))) return;
+        if (afterMove!=null || dialogOpen() || (!teaching() && (match.turn!=1 || match.finished))) return;
         message="";
         if ((blue() & 1L<<i)!=0) {
             selected=selected==i?-1:i;
@@ -214,9 +234,12 @@ final class RingView extends View {
             hard=!hard;prefs.ringHard(hard);
             cancelAI();schedule();
         } else if (id==4 && !match.finished) {
-            cancelAI();dialogOpen=true;
-            new AlertDialog.Builder(getContext()).setTitle("星环棋").setMessage(RULES)
-                    .setPositiveButton("明白了",null).setOnDismissListener(d->{dialogOpen=false;schedule();}).show();
+            cancelAI();
+            modalType = MODAL_RULES;
+            modalTitle = "星环棋规则";
+            modalLines = RULE_LINES;
+            modalPrimaryText = "明白了";
+            modalSecondaryText = "";
         } else if (id==5 && !match.finished) {
             replay=true; previousSelection=selected; guide(0);
         }
@@ -243,7 +266,7 @@ final class RingView extends View {
     private void button(Canvas c,int id,float x,float y,float w,String label,boolean enabled){
         buttons[id].set(x,y,x+w,y+40*dp);
         drawButton(c,buttons[id],label,enabled?(id==3?OCHRE_LIGHT:PAPER_CARD):PAPER_WARM,
-                enabled?INK:INK_MUTED,1.7f*dp,3*dp,id==down?1:0,p,Math.min(13*dp,(w-9*dp)/label.length()));
+                enabled?INK:INK_MUTED,1.8f*dp,2.8f*dp,id==down?1:0,p,Math.min(13*dp,(w-9*dp)/label.length()));
     }
     private String counts(){
         return "蓝 "+Long.bitCount(blue())+"　对　橙 "+Long.bitCount(orange());
@@ -270,29 +293,29 @@ final class RingView extends View {
         c.drawBitmap(emblem,null,box,p);
         text(c,"星环棋",mid+20*dp,top+20*dp,20,INK,70*dp);
         float y=top+56*dp;
-        box.set(left,y,left+width,y+42*dp);
-        drawPaperCard(c,box,12*dp,PAPER_CARD,INK,2*dp,3*dp,p);
+        box.set(left,y,left+width,y+44*dp);
+        drawPaperCard(c,box,14*dp,PAPER_CARD,INK,2.2f*dp,3.5f*dp,p);
         text(c,teaching()?"教学 "+(step+1)+"/4 · "+STEPS[step]:"蓝方 · 你　"+Long.bitCount(blue()),
-                left+width*.25f,y+21*dp,14,INDIGO,width*.47f);
-        text(c,teaching()?counts():"橙方 · 电脑　"+Long.bitCount(orange()),left+width*.75f,y+21*dp,14,0xff99441f,width*.47f);
-        y+=57*dp;
+                left+width*.25f,y+22*dp,14,INDIGO,width*.47f);
+        text(c,teaching()?counts():"橙方 · 电脑　"+Long.bitCount(orange()),left+width*.75f,y+22*dp,14,CINNABAR_DARK,width*.47f);
+        y+=58*dp;
         if (teaching()){
             box.set(left,y,left+width,y+32*dp);
-            drawPaperCard(c,box,8*dp,0xffede2ca,0xffbba375,dp,0,p);
+            drawPaperCard(c,box,10*dp,PAPER_WARM,0xffbba375,1.2f*dp,0,p);
             for(int i=0;i<4;i++){
-                p.setStyle(Paint.Style.FILL);p.setColor(i<step?INDIGO:i==step?OCHRE:0xfffbf5e8);
+                p.setStyle(Paint.Style.FILL);p.setColor(i<step?INDIGO:i==step?OCHRE:PAPER_CARD);
                 c.drawCircle(left+(14+15*i)*dp,y+16*dp,4*dp,p);
             }
             text(c,STEPS[step]+" · "+(step==3?"自由选点":selected<0?"先选子":"选落点"),left+width*.52f,y+16*dp,13,INDIGO,width*.5f);
             text(c,(step+1)+" / 4",left+width-30*dp,y+16*dp,12,INDIGO,48*dp);
             y+=42*dp;
         }
-        grid.set(left+8*dp,y+8*dp,left+width-8*dp,y+width-8*dp);
+        grid.set(left+9*dp,y+9*dp,left+width-9*dp,y+width-9*dp);
         cell=grid.width()/7;
         drawBoard(c);
         y+=width+14*dp;
         box.set(left,y,left+width,y+40*dp);
-        if (teaching()) drawPaperCard(c,box,9*dp,PAPER_CARD,0xffc5aa7a,dp,0,p);
+        if (teaching()) drawPaperCard(c,box,10*dp,PAPER_CARD,0xffc5aa7a,1.2f*dp,0,p);
         text(c,instruction(),mid,y+20*dp,13,INK_SOFT,width-10*dp);
         y+=50*dp;
         float gap=6*dp;
@@ -309,6 +332,41 @@ final class RingView extends View {
             button(c,4,left+2.6f*w+2*gap,y,w,"规则",true);
             button(c,5,left+3.6f*w+3*gap,y,w,"教学",true);
         }
+
+        if (dialogOpen()) {
+            drawPaperModal(c);
+        }
+    }
+
+    private void drawPaperModal(Canvas c) {
+        int w = getWidth(), h = getHeight();
+        c.drawColor(0x70201B18);
+        float mw = Math.min(w - 36f * dp, 332f * dp);
+        float mh = (modalLines.length <= 2 ? 214f : 268f) * dp;
+        modalCard.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
+        drawPaperCard(c, modalCard, 20f * dp, PAPER_CARD, INK, 2.6f * dp, 6f * dp, p);
+
+        text(c, modalTitle, modalCard.centerX(), modalCard.top + 40f * dp, 21f,
+            modalType == MODAL_OVER && modalTitle.contains("蓝方") ? CINNABAR : INK, mw - 36f * dp);
+
+        float ly = modalCard.top + (modalLines.length <= 2 ? 90f : 82f) * dp;
+        for (String ln : modalLines) {
+            text(c, ln, modalCard.centerX(), ly, modalLines.length <= 2 ? 15f : 12.6f, INK_SOFT, mw - 32f * dp);
+            ly += (modalLines.length <= 2 ? 30f : 25f) * dp;
+        }
+
+        if (modalSecondaryText.isEmpty()) {
+            float bw = Math.min(160f * dp, mw - 48f * dp);
+            modalBtn1.set(modalCard.centerX() - bw / 2f, modalCard.bottom - 56f * dp, modalCard.centerX() + bw / 2f, modalCard.bottom - 18f * dp);
+            modalBtn2.setEmpty();
+            drawButton(c, modalBtn1, modalPrimaryText, CINNABAR, PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+        } else {
+            float bw = (mw - 44f * dp) / 2f;
+            modalBtn1.set(modalCard.left + 16f * dp, modalCard.bottom - 56f * dp, modalCard.left + 16f * dp + bw, modalCard.bottom - 18f * dp);
+            modalBtn2.set(modalBtn1.right + 12f * dp, modalCard.bottom - 56f * dp, modalCard.right - 16f * dp, modalCard.bottom - 18f * dp);
+            drawButton(c, modalBtn1, modalPrimaryText, CINNABAR, PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 13.8f * dp);
+            drawButton(c, modalBtn2, modalSecondaryText, PAPER_WARM, INK, 2f * dp, 3f * dp, 0f, p, 13.8f * dp);
+        }
     }
 
     private float cx(int i){return grid.left+(i%7+.5f)*cell;}
@@ -319,24 +377,31 @@ final class RingView extends View {
         p.setAlpha(255);c.drawBitmap(side==1?blueStone:orangeStone,null,box,p);
     }
     private void drawBoard(Canvas c){
-        box.set(grid);box.inset(-8*dp,-8*dp);
-        drawPaperCard(c,box,7*dp,0xffb99258,INK,2*dp,5*dp,p);
+        // 与琉璃消消一致的胡桃木托盘 + 细蚀刻黄铜内边
+        box.set(grid);box.inset(-9*dp,-9*dp);
+        drawPaperCard(c,box,16*dp,WOOD_DARK,INK,2.6f*dp,5*dp,p);
+        box.set(grid);box.inset(-3.5f*dp,-3.5f*dp);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.3f*dp);
+        p.setColor(0x88D18F2A);
+        c.drawRoundRect(box,10*dp,10*dp,p);
+
         long b=blue(), o=orange(), available=selected<0?0:REACH[selected]&~(b|o);
         long elapsed=SystemClock.uptimeMillis()-started;
         boolean moving=afterMove!=null && elapsed<duration;
         boolean jump=moving && (NEAR[from] & 1L<<to)==0;
         int pick=teaching()&&afterMove==null&&(step<3||showHint)?(step==3?37:Long.numberOfTrailingZeros(BLUE[step])):-1;
         int target=pick<0?-1:selected<0?pick:24;
-        float half=cell/2-1.2f*dp;
+        float half=cell/2-1.4f*dp;
         for(int i=0;i<N;i++){
             long bit=1L<<i;
             float x=cx(i),y=cy(i);
             box.set(x-half,y-half,x+half,y+half);
-            p.setStyle(Paint.Style.FILL);p.setColor(i%2==0?0xff203853:0xff2a4966);
-            c.drawRoundRect(box,3*dp,3*dp,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(i%2==0?0xff1f354c:0xff28435f);
+            c.drawRoundRect(box,5*dp,5*dp,p);
             if(i==target||i==selected){
                 p.setColor(0xffffd372);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f*dp);
-                c.drawRoundRect(box,4*dp,4*dp,p);
+                c.drawRoundRect(box,5*dp,5*dp,p);
             }
             if((available&bit)!=0){
                 p.setColor(0xff82e1e8);p.setStrokeWidth(2*dp);
@@ -379,6 +444,31 @@ final class RingView extends View {
         return 10+(int)((x-grid.left)/cell)+7*(int)((y-grid.top)/cell);
     }
     @Override public boolean onTouchEvent(MotionEvent e){
+        if (dialogOpen()) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                float x = e.getX(), y = e.getY();
+                if (modalBtn1.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    int type = modalType;
+                    modalType = MODAL_NONE;
+                    if (type == MODAL_OVER) reset();
+                    else if (type == MODAL_LESSON) returnToMatch();
+                    else if (type == MODAL_RULES) schedule();
+                } else if (!modalBtn2.isEmpty() && modalBtn2.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    int type = modalType;
+                    modalType = MODAL_NONE;
+                    if (type == MODAL_OVER) home.run();
+                    else if (type == MODAL_LESSON) guide(0);
+                } else if (modalType == MODAL_RULES && !modalCard.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    modalType = MODAL_NONE;
+                    schedule();
+                }
+                invalidate();
+            }
+            return true;
+        }
         int id=hit(e.getX(),e.getY());
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN: down=id;break;

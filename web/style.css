@@ -238,17 +238,17 @@ button:active { transform: translateY(2px); }
 }
 .tile-quartet .tq-odd { background: #6ba693; animation: floatCard 2.4s ease-in-out infinite; }
 
-.arcade-row {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:17px}
+.arcade-row {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
 .arcade-row button {
-  display:flex;align-items:center;justify-content:center;gap:9px;min-height:80px;
-  background:#163a52;color:#ffda83;border:2px solid var(--ink);border-radius:16px;
-  box-shadow:0 4px var(--ink);font:bold 18px "SimSun","Songti SC",serif;
+  display:flex;align-items:center;justify-content:center;gap:10px;min-height:84px;
+  background:#e5ecf2;color:var(--ink);border:2px solid var(--ink);border-radius:17px;
+  box-shadow:0 4px rgba(32,27,24,.22);font:bold 18px "SimSun","Songti SC",serif;
 }
-.arcade-row img {width:clamp(40px,13vw,60px);filter:drop-shadow(0 2px 2px #121a2877)}
+.arcade-row img {width:clamp(42px,13vw,56px);filter:drop-shadow(0 3px 3px rgba(32,27,24,.22))}
 .arcade-row span {text-align:left}
-.arcade-row small {display:block;font:600 12px system-ui;margin-top:5px;color:#dbeaf1}
-#open-ring {background:#18273d}
-@media(max-width:360px){.arcade-row button{font-size:16px;gap:5px;min-height:68px}}
+.arcade-row small {display:block;font:600 12px system-ui;margin-top:4px;color:var(--ink-muted)}
+#open-ring {background:#f1e7d2}
+@media(max-width:360px){.arcade-row button{font-size:16px;gap:6px;min-height:70px}}
 #view-runner { position:fixed; inset:0; margin:auto; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:#9edfff; }
 #view-runner canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
 

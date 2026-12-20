@@ -1,5 +1,6 @@
 package com.yulemokuai.game;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -8,21 +9,26 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.text.InputFilter;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
 /**
- * 琉璃消消 —— 原生 60/120fps 双模式（点消 + 滑换三消）宝石消除引擎。
- * 特性：火箭/炸弹/彩球合成与双道具组合爆破、冰霜闯关、重力落地回弹、顿帧震屏、碎晶粒子、五声音阶连击音效。
+ * 琉璃消消 —— 原生 60/120fps 双手感（点消 + 滑换三消）× 四玩法（闯关 / 真·无尽 / 1分钟竞速 / 每日1分钟挑战）。
+ * 特性：无尽真正不限步数、每日一分钟固定同步棋盘种子、内置宣纸手作排行榜与自定义昵称、
+ *       火箭/炸弹/彩球合成与双道具组合爆破、冰霜闯关、重力落地回弹、顿帧震屏、碎晶粒子、五声音阶连击音效。
  */
 public class GemsGameView extends View implements Choreographer.FrameCallback {
     private static final int N = 7;
@@ -35,6 +41,12 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private static final int BOOST_COL = 2;
     private static final int BOOST_BOMB = 3;
     private static final int BOOST_ORB = 4;
+
+    private static final int MODE_STAGE = 0;
+    private static final int MODE_ENDLESS = 1;
+    private static final int MODE_SPRINT = 2;
+    private static final int MODE_DAILY = 3;
+    private static final float TIMED_SECONDS = 60.0f;
 
     private static final int STATE_IDLE = 0;
     private static final int STATE_SWAP = 1;
@@ -50,7 +62,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         float drawX, drawY; // 网格浮点坐标
         float vy;
         float scaleX = 1f, scaleY = 1f;
-        float squashVel = 0f;
         float flash = 0f;
         boolean dying = false;
         float dieTimer = 0f;
@@ -64,7 +75,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private static final class Particle {
         float x, y, vx, vy, size, life, maxLife, rot, vrot;
         int color;
-        int kind; // 0=碎晶 1=圆烟 2=火花
+        int kind; // 0=碎晶 1=圆烟
         Particle(float x, float y, float vx, float vy, float size, float maxLife, int color, int kind, float vrot) {
             this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.size = size;
             this.life = maxLife; this.maxLife = maxLife; this.color = color; this.kind = kind; this.vrot = vrot;
@@ -103,7 +114,8 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private final GameAudio audio;
     private final GameHaptics haptics;
     private final Runnable onBack;
-    private final Random rng = new Random();
+    private Random boardRng = new Random(); // 棋盘生成与掉落专用随机源（每日1分使用确定性种子）
+    private final Random fxRng = new Random(); // 粒子/震屏专用，避免干扰每日挑战棋盘序列
 
     private final BitmapShader paperShader;
     private final Paint paperPaint = new Paint();
@@ -119,13 +131,19 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private final Set<Integer> previewSet = new HashSet<>();
 
     private boolean swapMode = false; // false=点消, true=滑换三消
-    private boolean stageMode = true; // true=闯关, false=无尽
+    private int playMode = MODE_STAGE; // 0=闯关, 1=无尽, 2=1分钟竞速, 3=每日1分钟
     private int stage = 1;
     private int score = 0;
     private int movesLeft = 22;
+    private int movesUsed = 0;
     private int targetColor = 0, targetNeed = 18, targetGot = 0;
     private int iceNeed = 0;
     private int combo = 0;
+    private int maxCombo = 0;
+    private float timeLeft = TIMED_SECONDS;
+    private boolean timerStarted = false;
+    private boolean timeExpired = false;
+    private String dailyDateKey = "";
 
     private int state = STATE_IDLE;
     private float stateTimer = 0f;
@@ -141,21 +159,44 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private float boardLeft, boardTop, boardSize, cellSize;
     private float topInset = 0f, bottomInset = 0f;
 
+    // 顶部与模式按钮
     private final RectF btnBack = new RectF();
+    private final RectF btnRank = new RectF();
     private final RectF btnReset = new RectF();
+    private final RectF[] btnModes = {new RectF(), new RectF(), new RectF(), new RectF()};
     private final RectF btnModeTap = new RectF();
     private final RectF btnModeSwap = new RectF();
-    private final RectF btnPlayType = new RectF();
     private final RectF btnSingleTap = new RectF();
+    private final RectF hudRect = new RectF();
+
+    // 结算弹层
     private final RectF modalRect = new RectF();
     private final RectF modalPrimary = new RectF();
     private final RectF modalSecondary = new RectF();
+    private final RectF modalClose = new RectF();
+
+    // 排行榜弹层
+    private boolean showLeaderboard = false;
+    private boolean lbDailyTab = true;
+    private boolean lbSwapTab = false;
+    private List<GamePrefs.RankEntry> lbEntries = new ArrayList<>();
+    private final RectF lbRect = new RectF();
+    private final RectF lbClose = new RectF();
+    private final RectF lbTabDaily = new RectF();
+    private final RectF lbTabAll = new RectF();
+    private final RectF lbTabTap = new RectF();
+    private final RectF lbTabSwap = new RectF();
+    private final RectF lbEditName = new RectF();
+    private final RectF lbPlayBtn = new RectF();
+    private final RectF lbBackBtn = new RectF();
 
     private boolean overWin = false;
     private String overTitle = "";
     private String overSub = "";
+    private String overBadge = "";
     private String hintMsg = "";
     private int starsEarned = 0;
+    private int lastRankAchieved = 0;
 
     private long lastNs = 0L;
     private boolean running = false;
@@ -182,7 +223,11 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         bmpIce = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.overlay_ice);
 
         setLayerType(LAYER_TYPE_HARDWARE, null);
-        startNewGame(stageMode);
+        startNewGame(MODE_STAGE);
+    }
+
+    private boolean isTimedMode() {
+        return playMode == MODE_SPRINT || playMode == MODE_DAILY;
     }
 
     @Override
@@ -205,40 +250,85 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         layoutRegions(w, h);
     }
 
-    private void layoutRegions(int w, int h) {
-        if (w <= 0 || h <= 0) return;
-        float dp = getResources().getDisplayMetrics().density;
-        float pad = 16f * dp;
-        float topY = Math.max(topInset + 10f * dp, 20f * dp);
-        float bh = 36f * dp;
-        btnBack.set(pad, topY, pad + 68f * dp, topY + bh);
-        btnReset.set(w - pad - 68f * dp, topY, w - pad, topY + bh);
-
-        float tabY = topY + bh + 12f * dp;
-        float tabW = 72f * dp;
-        btnModeTap.set(pad, tabY, pad + tabW, tabY + 34f * dp);
-        btnModeSwap.set(btnModeTap.right + 6f * dp, tabY, btnModeTap.right + 6f * dp + tabW, tabY + 34f * dp);
-        btnPlayType.set(w - pad - 76f * dp, tabY, w - pad, tabY + 34f * dp);
-        btnSingleTap.set(btnPlayType.left - 8f * dp - 76f * dp, tabY, btnPlayType.left - 8f * dp, tabY + 34f * dp);
-
-        float hudBottom = tabY + 34f * dp + 84f * dp;
-        float availH = h - hudBottom - Math.max(bottomInset, 14f * dp) - 70f * dp;
-        boardSize = Math.min(w - pad * 2f, availH);
-        cellSize = boardSize / N;
-        boardLeft = (w - boardSize) / 2f;
-        boardTop = hudBottom + Math.max(0f, (availH - boardSize) * 0.35f);
-
-        float mw = Math.min(w - 44f * dp, 330f * dp);
-        float mh = 236f * dp;
-        modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
-        modalPrimary.set(modalRect.left + 22f * dp, modalRect.bottom - 60f * dp, modalRect.centerX() - 6f * dp, modalRect.bottom - 20f * dp);
-        modalSecondary.set(modalRect.centerX() + 6f * dp, modalRect.bottom - 60f * dp, modalRect.right - 22f * dp, modalRect.bottom - 20f * dp);
+    private float dp() {
+        int w = getWidth();
+        float d = getResources().getDisplayMetrics().density;
+        return w > 0 ? Math.min(d, w / 340f) : d;
     }
 
-    private void startNewGame(boolean isStage) {
-        stageMode = isStage;
+    private void layoutRegions(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        float dp = dp();
+        float pad = 15f * dp;
+        float topY = Math.max(topInset + 8f * dp, 18f * dp);
+        float bh = 35f * dp;
+        btnBack.set(pad, topY, pad + 66f * dp, topY + bh);
+        btnReset.set(w - pad - 56f * dp, topY, w - pad, topY + bh);
+        btnRank.set(btnReset.left - 7f * dp - 44f * dp, topY, btnReset.left - 7f * dp, topY + bh);
+
+        // 第一行：四档玩法切换（闯关 / 无尽 / 1分钟 / 每日1分）
+        float modeY = topY + bh + 10f * dp;
+        float modeGap = 6f * dp;
+        float modeW = (w - pad * 2f - modeGap * 3f) / 4f;
+        for (int i = 0; i < 4; i++) {
+            float mx = pad + i * (modeW + modeGap);
+            btnModes[i].set(mx, modeY, mx + modeW, modeY + 32f * dp);
+        }
+
+        // 第二行：点消 / 滑换 + 操作偏好
+        float subY = modeY + 32f * dp + 8f * dp;
+        float subH = 29f * dp;
+        btnModeTap.set(pad, subY, pad + 64f * dp, subY + subH);
+        btnModeSwap.set(btnModeTap.right + 6f * dp, subY, btnModeTap.right + 70f * dp, subY + subH);
+        btnSingleTap.set(w - pad - 82f * dp, subY, w - pad, subY + subH);
+
+        // 仪表卡片
+        float hudTop = subY + subH + 10f * dp;
+        hudRect.set(pad, hudTop, w - pad, hudTop + 60f * dp);
+
+        // 棋盘区域
+        float hudBottom = hudRect.bottom + 12f * dp;
+        float availH = h - hudBottom - Math.max(bottomInset, 12f * dp) - 50f * dp;
+        boardSize = Math.max(180f * dp, Math.min(w - pad * 2f, availH));
+        cellSize = boardSize / N;
+        boardLeft = (w - boardSize) / 2f;
+        boardTop = hudBottom + Math.max(0f, (availH - boardSize) * 0.36f);
+
+        // 结算弹层
+        float mw = Math.min(w - 38f * dp, 336f * dp);
+        float mh = 256f * dp;
+        modalRect.set((w - mw) / 2f, (h - mh) / 2f, (w + mw) / 2f, (h + mh) / 2f);
+        modalClose.set(modalRect.right - 40f * dp, modalRect.top + 10f * dp, modalRect.right - 10f * dp, modalRect.top + 40f * dp);
+        modalPrimary.set(modalRect.left + 20f * dp, modalRect.bottom - 58f * dp, modalRect.centerX() - 6f * dp, modalRect.bottom - 18f * dp);
+        modalSecondary.set(modalRect.centerX() + 6f * dp, modalRect.bottom - 58f * dp, modalRect.right - 20f * dp, modalRect.bottom - 18f * dp);
+
+        // 排行榜弹层
+        float lw = Math.min(w - 28f * dp, 360f * dp);
+        float lh = Math.min(h - topInset - bottomInset - 36f * dp, 500f * dp);
+        lbRect.set((w - lw) / 2f, (h - lh) / 2f, (w + lw) / 2f, (h + lh) / 2f);
+        lbClose.set(lbRect.right - 40f * dp, lbRect.top + 10f * dp, lbRect.right - 10f * dp, lbRect.top + 40f * dp);
+
+        float ltY = lbRect.top + 52f * dp;
+        float halfTab = (lw - 32f * dp - 8f * dp) / 2f;
+        lbTabDaily.set(lbRect.left + 16f * dp, ltY, lbRect.left + 16f * dp + halfTab, ltY + 32f * dp);
+        lbTabAll.set(lbTabDaily.right + 8f * dp, ltY, lbRect.right - 16f * dp, ltY + 32f * dp);
+
+        float stY = ltY + 40f * dp;
+        lbTabTap.set(lbRect.left + 16f * dp, stY, lbRect.left + 16f * dp + 62f * dp, stY + 28f * dp);
+        lbTabSwap.set(lbTabTap.right + 6f * dp, stY, lbTabTap.right + 68f * dp, stY + 28f * dp);
+        lbEditName.set(lbRect.right - 16f * dp - 56f * dp, stY, lbRect.right - 16f * dp, stY + 28f * dp);
+
+        float lbBtnW = (lw - 42f * dp) / 2f;
+        lbPlayBtn.set(lbRect.left + 16f * dp, lbRect.bottom - 52f * dp, lbRect.left + 16f * dp + lbBtnW, lbRect.bottom - 14f * dp);
+        lbBackBtn.set(lbPlayBtn.right + 10f * dp, lbRect.bottom - 52f * dp, lbRect.right - 16f * dp, lbRect.bottom - 14f * dp);
+    }
+
+    private void startNewGame(int mode) {
+        playMode = mode;
         score = 0;
         combo = 0;
+        maxCombo = 0;
+        movesUsed = 0;
         previewSet.clear();
         particles.clear();
         beams.clear();
@@ -248,15 +338,29 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         state = STATE_IDLE;
         overWin = false;
         starsEarned = 0;
+        lastRankAchieved = 0;
+        overBadge = "";
+        timeLeft = TIMED_SECONDS;
+        timerStarted = false;
+        timeExpired = false;
 
-        if (stageMode) {
+        if (playMode == MODE_DAILY) {
+            dailyDateKey = GamePrefs.todayDateKey();
+            boardRng = new Random(GamePrefs.dailySeed(dailyDateKey, swapMode));
+        } else {
+            dailyDateKey = "";
+            boardRng = new Random();
+        }
+
+        if (playMode == MODE_STAGE) {
             movesLeft = 20 + Math.min(8, stage / 2);
             targetColor = (stage - 1) % COLORS;
             targetNeed = 16 + stage * 4;
             targetGot = 0;
             iceNeed = 0;
         } else {
-            movesLeft = 25;
+            // 无尽与 1 分钟模式均不限制步数
+            movesLeft = -1;
             targetNeed = 0;
             targetGot = 0;
             iceNeed = 0;
@@ -265,12 +369,12 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         // 生成棋盘（换位三消避免初始直接三连，点消确保至少有可消片）
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
-                int c = rng.nextInt(COLORS);
+                int c = boardRng.nextInt(COLORS);
                 if (swapMode) {
                     int tries = 0;
                     while (tries++ < 15 && ((x >= 2 && grid[y][x - 1].color == c && grid[y][x - 2].color == c)
                         || (y >= 2 && grid[y - 1][x].color == c && grid[y - 2][x].color == c))) {
-                        c = rng.nextInt(COLORS);
+                        c = boardRng.nextInt(COLORS);
                     }
                 }
                 Tile t = new Tile(c, x, y - 1.2f - (N - y) * 0.14f);
@@ -279,12 +383,12 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             }
         }
         // 闯关模式布设冰霜封层
-        if (stageMode) {
+        if (playMode == MODE_STAGE) {
             int iceCount = Math.min(12, 3 + stage);
             int placed = 0, guard = 0;
             while (placed < iceCount && guard++ < 80) {
-                int ix = 1 + rng.nextInt(N - 2);
-                int iy = 1 + rng.nextInt(N - 2);
+                int ix = 1 + boardRng.nextInt(N - 2);
+                int iy = 1 + boardRng.nextInt(N - 2);
                 if (grid[iy][ix].ice == 0) {
                     grid[iy][ix].ice = 1;
                     placed++;
@@ -294,7 +398,61 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         }
         ensurePlayable();
         state = STATE_FALL;
-        hintMsg = swapMode ? "滑动交换相邻玉石，凑 3/4/5 触发连锁与道具" : (prefs.isGemSingleTap() ? "点一片同色玉石直接引爆，5 颗以上合成道具" : "先点选预览得分与道具，再点一次引爆");
+        hintMsg = defaultHint();
+    }
+
+    private String defaultHint() {
+        if (playMode == MODE_ENDLESS) {
+            return swapMode ? "无尽畅消 · 不限步数，无解自动重洗棋盘" : "无尽畅消 · 不限步数，尽情合火箭炸弹与彩球";
+        }
+        if (playMode == MODE_DAILY) {
+            return "每日一分钟（" + GamePrefs.todayShortLabel() + " 同步盘）· 首步落子即开始计时冲榜";
+        }
+        if (playMode == MODE_SPRINT) {
+            return "1分钟限时竞速 · 首步开始计时，不限步数拼连击";
+        }
+        return swapMode ? "滑动交换相邻玉石，凑 3/4/5 触发连锁与道具"
+            : (prefs.isGemSingleTap() ? "点一片同色玉石直接引爆，5 颗以上合成道具" : "先点选预览得分与道具，再点一次引爆");
+    }
+
+    private void openLeaderboard(boolean dailyFirst, boolean swapTab) {
+        lbDailyTab = dailyFirst;
+        lbSwapTab = swapTab;
+        refreshLeaderboard();
+        showLeaderboard = true;
+        invalidate();
+    }
+
+    private void refreshLeaderboard() {
+        lbEntries = prefs.getLeaderboard(lbDailyTab, lbSwapTab);
+    }
+
+    private void promptEditPlayerName() {
+        Context ctx = getContext();
+        if (ctx == null) return;
+        float dp = dp();
+        EditText input = new EditText(ctx);
+        input.setSingleLine(true);
+        input.setText(prefs.getPlayerName());
+        input.setSelection(input.getText().length());
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+        input.setHint("输入榜单昵称（最多 10 字）");
+
+        FrameLayout wrap = new FrameLayout(ctx);
+        int pad = Math.round(20f * dp);
+        wrap.setPadding(pad, Math.round(12f * dp), pad, Math.round(4f * dp));
+        wrap.addView(input);
+
+        new AlertDialog.Builder(ctx)
+            .setTitle("修改排行榜昵称")
+            .setView(wrap)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", (d, w) -> {
+                prefs.setPlayerName(input.getText().toString());
+                refreshLeaderboard();
+                invalidate();
+            })
+            .show();
     }
 
     private int countIce() {
@@ -336,7 +494,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
 
     private List<Set<Integer>> findSwapMatches() {
         List<Set<Integer>> runs = new ArrayList<>();
-        // 横向
         for (int y = 0; y < N; y++) {
             int x = 0;
             while (x < N) {
@@ -352,7 +509,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 x = end;
             }
         }
-        // 纵向
         for (int x = 0; x < N; x++) {
             int y = 0;
             while (y < N) {
@@ -411,7 +567,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             for (int y = 0; y < N; y++) {
                 for (int x = 0; x < N; x++) {
                     if (grid[y][x] != null && grid[y][x].booster == BOOST_NONE) {
-                        grid[y][x].color = rng.nextInt(COLORS);
+                        grid[y][x].color = boardRng.nextInt(COLORS);
                         grid[y][x].scaleX = 0.6f;
                         grid[y][x].scaleY = 0.6f;
                     }
@@ -422,28 +578,25 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 return;
             }
         }
-        // 保底造一对
         if (grid[0][0] != null && grid[0][1] != null) grid[0][1].color = grid[0][0].color;
     }
 
-    private float dp() { return getResources().getDisplayMetrics().density; }
     private float cellCx(int gx) { return boardLeft + (gx + 0.5f) * cellSize; }
     private float cellCy(int gy) { return boardTop + (gy + 0.5f) * cellSize; }
 
     private void spawnShardBurst(int gx, int gy, int color, int count, float speedMul) {
         float cx = cellCx(gx), cy = cellCy(gy);
         for (int i = 0; i < count; i++) {
-            double ang = rng.nextDouble() * Math.PI * 2.0;
-            float sp = (70f + rng.nextFloat() * 190f) * dp() * speedMul;
-            float sz = (3.5f + rng.nextFloat() * 6.5f) * dp();
-            float life = 0.34f + rng.nextFloat() * 0.28f;
+            double ang = fxRng.nextDouble() * Math.PI * 2.0;
+            float sp = (70f + fxRng.nextFloat() * 190f) * dp() * speedMul;
+            float sz = (3.5f + fxRng.nextFloat() * 6.5f) * dp();
+            float life = 0.34f + fxRng.nextFloat() * 0.28f;
             int col = i % 4 == 0 ? 0xFFFAF5EB : color;
             particles.add(new Particle(cx, cy, (float) Math.cos(ang) * sp, (float) Math.sin(ang) * sp - 45f * dp(),
-                sz, life, col, i % 3 == 0 ? 1 : 0, (rng.nextFloat() - 0.5f) * 14f));
+                sz, life, col, i % 3 == 0 ? 1 : 0, (fxRng.nextFloat() - 0.5f) * 14f));
         }
     }
 
-    /** 扩展道具连锁范围并触发激光/震屏/音画特效 */
     private Set<Integer> expandBoosters(Set<Integer> initial) {
         Set<Integer> out = new HashSet<>(initial);
         ArrayDeque<Integer> q = new ArrayDeque<>(initial);
@@ -517,7 +670,11 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     }
 
     private void triggerBurst(Set<Integer> rawCells, int spawnBoost, int sx, int sy, int sColor, boolean spendMove) {
-        if (spendMove && movesLeft > 0) movesLeft--;
+        if (spendMove) {
+            movesUsed++;
+            if (playMode == MODE_STAGE && movesLeft > 0) movesLeft--;
+            if (isTimedMode() && !timerStarted) timerStarted = true;
+        }
         Set<Integer> all = expandBoosters(rawCells);
         pendingSpawnBoost = spawnBoost;
         pendingSpawnX = sx;
@@ -529,7 +686,11 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             ? Math.round(count * 12f * (1f + combo * 0.45f))
             : Math.round(count * count * 10f * (count >= 7 ? 1.4f : 1f));
         score += gained;
-        prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
+        if (playMode == MODE_ENDLESS) {
+            prefs.updateEndlessBest(swapMode, score);
+        } else if (playMode == MODE_STAGE) {
+            prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
+        }
 
         if (count >= 6 || spawnBoost != BOOST_NONE) {
             hitstop = Math.max(hitstop, 0.036f);
@@ -552,7 +713,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             sumX += cellCx(x);
             sumY += cellCy(y);
             nPos++;
-            if (stageMode && t.color == targetColor) targetGot++;
+            if (playMode == MODE_STAGE && t.color == targetColor) targetGot++;
             if (t.ice > 0) {
                 t.ice = 0;
                 iceNeed = Math.max(0, iceNeed - 1);
@@ -575,6 +736,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             }
         }
         combo++;
+        if (combo > maxCombo) maxCombo = combo;
         previewSet.clear();
         state = STATE_BURST;
         stateTimer = 0.20f;
@@ -602,7 +764,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                     Tile t = grid[y][x];
                     if (t != null && t.color == col) {
                         if (other.booster == BOOST_ROW || other.booster == BOOST_COL) {
-                            t.booster = rng.nextBoolean() ? BOOST_ROW : BOOST_COL;
+                            t.booster = boardRng.nextBoolean() ? BOOST_ROW : BOOST_COL;
                         } else if (other.booster == BOOST_BOMB) {
                             t.booster = BOOST_BOMB;
                         }
@@ -626,7 +788,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 audio.bomb();
                 comboDone = true;
             } else {
-                // 火箭+炸弹：三行三列十字巨清
                 for (int d = -1; d <= 1; d++) {
                     if (by + d >= 0 && by + d < N) {
                         beams.add(new BeamFx(boardLeft, cellCy(by + d), boardLeft + boardSize, cellCy(by + d), cellSize * 0.56f, 0.32f, UiUtil.OCHRE));
@@ -666,7 +827,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         }
         pendingSpawnBoost = BOOST_NONE;
 
-        // 重力下落 + 补新玉石
         for (int x = 0; x < N; x++) {
             int writeY = N - 1;
             for (int y = N - 1; y >= 0; y--) {
@@ -682,13 +842,33 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             }
             int spawnIdx = 0;
             for (int y = writeY; y >= 0; y--) {
-                Tile nt = new Tile(rng.nextInt(COLORS), x, -1f - spawnIdx * 0.92f);
+                Tile nt = new Tile(boardRng.nextInt(COLORS), x, -1f - spawnIdx * 0.92f);
                 nt.vy = 2.4f;
                 grid[y][x] = nt;
                 spawnIdx++;
             }
         }
         state = STATE_FALL;
+    }
+
+    private void finishTimedGame() {
+        if (state == STATE_OVER) return;
+        boolean isDaily = (playMode == MODE_DAILY);
+        lastRankAchieved = prefs.recordTimedScore(isDaily, swapMode, score, maxCombo, movesUsed);
+        overWin = true;
+        overTitle = isDaily ? "每日一分钟结算" : "一分钟竞速结算";
+        String modeLabel = swapMode ? "滑换" : "点消";
+        if (lastRankAchieved == 1) {
+            overBadge = (isDaily ? "今日" : "历史") + modeLabel + "榜 · 第 1 名！";
+        } else if (lastRankAchieved > 0) {
+            overBadge = "登上" + (isDaily ? "今日" : "历史") + modeLabel + "榜第 " + lastRankAchieved + " 名";
+        } else {
+            overBadge = "本局得分 " + score + " · 再冲前十！";
+        }
+        overSub = "总分 " + score + " · " + movesUsed + " 步 · 最高连消 ×" + Math.max(1, maxCombo);
+        audio.win();
+        haptics.stamp();
+        state = STATE_OVER;
     }
 
     private void checkAfterFall() {
@@ -704,7 +884,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                     if (run.size() >= 5 && spBoost != BOOST_ORB) {
                         spBoost = BOOST_ORB; sx = ax; sy = ay; scol = grid[ay][ax].color;
                     } else if (run.size() == 4 && spBoost == BOOST_NONE) {
-                        spBoost = rng.nextBoolean() ? BOOST_ROW : BOOST_COL; sx = ax; sy = ay; scol = grid[ay][ax].color;
+                        spBoost = boardRng.nextBoolean() ? BOOST_ROW : BOOST_COL; sx = ax; sy = ay; scol = grid[ay][ax].color;
                     }
                 }
                 if (runs.size() >= 2 && spBoost == BOOST_NONE) {
@@ -717,31 +897,41 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             }
         }
 
-        // 检查胜负
-        boolean stageCleared = stageMode && targetGot >= targetNeed && iceNeed <= 0;
-        if (stageCleared) {
-            int bonus = movesLeft * 120;
-            score += bonus;
-            prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
-            starsEarned = movesLeft >= 8 ? 3 : (movesLeft >= 3 ? 2 : 1);
-            prefs.setStageStars(stage, starsEarned);
-            prefs.unlockGemStage(stage + 1);
-            audio.win();
-            haptics.stamp();
-            overWin = true;
-            overTitle = "第 " + stage + " 关通关";
-            overSub = "总分 " + score + "（余步奖励 +" + bonus + "）";
-            state = STATE_OVER;
+        // 计时模式：若倒计时已归零，等这一轮连锁得分算完立即结算
+        if (isTimedMode() && timeExpired) {
+            finishTimedGame();
             return;
         }
-        if (movesLeft <= 0) {
-            prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
-            overWin = !stageMode;
-            overTitle = stageMode ? "步数用尽" : "本局结算";
-            overSub = "得分 " + score + " · 最高 " + prefs.getBest(swapMode ? "gems_swap" : "gems_tap");
-            if (stageMode) audio.invalid(); else audio.win();
-            state = STATE_OVER;
-            return;
+
+        // 闯关模式胜负判定（无尽模式永不因步数结束）
+        if (playMode == MODE_STAGE) {
+            boolean stageCleared = targetGot >= targetNeed && iceNeed <= 0;
+            if (stageCleared) {
+                int bonus = movesLeft * 120;
+                score += bonus;
+                prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
+                starsEarned = movesLeft >= 8 ? 3 : (movesLeft >= 3 ? 2 : 1);
+                prefs.setStageStars(stage, starsEarned);
+                prefs.unlockGemStage(stage + 1);
+                audio.win();
+                haptics.stamp();
+                overWin = true;
+                overTitle = "第 " + stage + " 关通关";
+                overBadge = "";
+                overSub = "总分 " + score + "（余步奖励 +" + bonus + "）";
+                state = STATE_OVER;
+                return;
+            }
+            if (movesLeft <= 0) {
+                prefs.updateBest(swapMode ? "gems_swap" : "gems_tap", score);
+                overWin = false;
+                overTitle = "步数用尽";
+                overBadge = "";
+                overSub = "得分 " + score + " · 最高 " + prefs.getBest(swapMode ? "gems_swap" : "gems_tap");
+                audio.invalid();
+                state = STATE_OVER;
+                return;
+            }
         }
         combo = 0;
         ensurePlayable();
@@ -768,17 +958,25 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         lastNs = frameTimeNanos;
         time += rawDt;
 
-        // 震屏衰减
+        // 1 分钟倒计时（查看榜单时暂停计时，首步落子后开始）
+        if (isTimedMode() && timerStarted && !timeExpired && !showLeaderboard && state != STATE_OVER) {
+            timeLeft = Math.max(0f, timeLeft - rawDt);
+            if (timeLeft <= 0f) {
+                timeExpired = true;
+                if (state == STATE_IDLE) {
+                    finishTimedGame();
+                }
+            }
+        }
+
         if (shakePow > 0f) shakePow = Math.max(0f, shakePow - rawDt * 42f * dp());
 
-        // 顿帧处理（短暂停格强化爆破力量感）
         float dt = rawDt;
         if (hitstop > 0f) {
             hitstop = Math.max(0f, hitstop - rawDt);
             dt = 0f;
         }
 
-        // 更新粒子、光束、波纹、飘字
         for (int i = particles.size() - 1; i >= 0; i--) {
             Particle pt = particles.get(i);
             pt.life -= rawDt;
@@ -806,14 +1004,13 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             ft.vy *= 0.94f;
         }
 
-        if (dt > 0f) updateBoard(dt);
+        if (dt > 0f && !showLeaderboard) updateBoard(dt);
 
         invalidate();
         Choreographer.getInstance().postFrameCallback(this);
     }
 
     private void updateBoard(float dt) {
-        // 缩放弹性回弹与闪白消散
         for (int y = 0; y < N; y++) {
             for (int x = 0; x < N; x++) {
                 Tile t = grid[y][x];
@@ -846,13 +1043,11 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             }
             if (stateTimer <= 0f) {
                 if (state == STATE_SWAP) {
-                    // 实际交换
                     grid[swapAy][swapAx] = b;
                     grid[swapBy][swapBx] = a;
                     if (b != null) { b.drawX = swapAx; b.drawY = swapAy; }
                     if (a != null) { a.drawX = swapBx; a.drawY = swapBy; }
 
-                    // 检查双道具/彩球交换
                     boolean isDual = a != null && b != null && (a.booster == BOOST_ORB || b.booster == BOOST_ORB || (a.booster != BOOST_NONE && b.booster != BOOST_NONE));
                     if (isDual) {
                         combo = 0;
@@ -875,7 +1070,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                         combo = 0;
                         triggerBurst(merged, spBoost, sx, sy, scol, true);
                     } else {
-                        // 弹回
                         audio.invalid();
                         haptics.invalid();
                         state = STATE_REVERT;
@@ -885,6 +1079,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                     if (a != null) { a.drawX = swapAx; a.drawY = swapAy; }
                     if (b != null) { b.drawX = swapBx; b.drawY = swapBy; }
                     state = STATE_IDLE;
+                    if (isTimedMode() && timeExpired) finishTimedGame();
                 }
             }
         } else if (state == STATE_BURST) {
@@ -941,92 +1136,144 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
         int w = getWidth(), h = getHeight();
         c.drawRect(0, 0, w, h, paperPaint);
 
-        // 震屏偏移
         float sx = 0f, sy = 0f;
         if (shakePow > 0.2f) {
-            sx = (rng.nextFloat() * 2f - 1f) * shakePow;
-            sy = (rng.nextFloat() * 2f - 1f) * shakePow;
+            sx = (fxRng.nextFloat() * 2f - 1f) * shakePow;
+            sy = (fxRng.nextFloat() * 2f - 1f) * shakePow;
         }
         c.save();
         c.translate(sx, sy);
 
-        // 顶部栏
-        UiUtil.drawButton(c, btnBack, "‹ 大厅", UiUtil.PAPER_CARD, UiUtil.INK, 2f * dp, 2.5f * dp, 0f, p, 13f * dp);
-        UiUtil.drawButton(c, btnReset, "重开", UiUtil.PAPER_CARD, UiUtil.INK, 2f * dp, 2.5f * dp, 0f, p, 13f * dp);
+        // 顶部栏：大厅 + 标题 + 榜 + 重开
+        UiUtil.drawButton(c, btnBack, "‹ 大厅", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 12.5f * dp);
+        UiUtil.drawButton(c, btnRank, "榜", UiUtil.OCHRE_LIGHT, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 13f * dp);
+        UiUtil.drawButton(c, btnReset, "重开", UiUtil.PAPER_CARD, UiUtil.INK, 1.9f * dp, 2.4f * dp, 0f, p, 12.5f * dp);
         p.setStyle(Paint.Style.FILL);
         p.setColor(UiUtil.INK);
         p.setTypeface(UiUtil.serifBold());
         p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(21f * dp);
-        c.drawText("琉璃消消", w / 2f, btnBack.centerY() + 7f * dp, p);
+        p.setTextSize(20f * dp);
+        c.drawText("琉璃消消", w / 2f - 10f * dp, btnBack.centerY() + 7f * dp, p);
 
-        // 模式切换条
-        UiUtil.drawButton(c, btnModeTap, "点消", !swapMode ? UiUtil.CINNABAR : UiUtil.PAPER_WARM, !swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.8f * dp, 2f * dp, !swapMode ? 0.3f : 0f, p, 13f * dp);
-        UiUtil.drawButton(c, btnModeSwap, "滑换", swapMode ? UiUtil.INDIGO : UiUtil.PAPER_WARM, swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.8f * dp, 2f * dp, swapMode ? 0.3f : 0f, p, 13f * dp);
+        // 第一行：四档玩法切换
+        String[] modeLabels = {"第" + stage + "关", "无尽", "1分钟", "每日1分"};
+        int[] modeColors = {UiUtil.CINNABAR, UiUtil.BAMBOO, UiUtil.INDIGO, UiUtil.OCHRE};
+        for (int i = 0; i < 4; i++) {
+            boolean active = (playMode == i);
+            int bg = active ? modeColors[i] : UiUtil.PAPER_WARM;
+            int fg = active ? (i == MODE_DAILY ? UiUtil.INK : UiUtil.PAPER_CARD) : UiUtil.INK_SOFT;
+            UiUtil.drawButton(c, btnModes[i], modeLabels[i], bg, fg, 1.6f * dp, 1.8f * dp, active ? 0.35f : 0f, p, 11.8f * dp);
+        }
+
+        // 第二行：点消 / 滑换 + 手感/每日提示
+        UiUtil.drawButton(c, btnModeTap, "点消", !swapMode ? UiUtil.CINNABAR : UiUtil.PAPER_CARD, !swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, !swapMode ? 0.3f : 0f, p, 11.8f * dp);
+        UiUtil.drawButton(c, btnModeSwap, "滑换", swapMode ? UiUtil.INDIGO : UiUtil.PAPER_CARD, swapMode ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, swapMode ? 0.3f : 0f, p, 11.8f * dp);
         if (!swapMode) {
             boolean single = prefs.isGemSingleTap();
-            UiUtil.drawButton(c, btnSingleTap, single ? "单击直消" : "二次确认", UiUtil.PAPER_CARD, UiUtil.INK_SOFT, 1.5f * dp, 1.8f * dp, 0f, p, 11f * dp);
+            UiUtil.drawButton(c, btnSingleTap, single ? "单击直消" : "二次确认", UiUtil.PAPER_CARD, UiUtil.INK_SOFT, 1.4f * dp, 1.6f * dp, 0f, p, 10.8f * dp);
+        } else if (playMode == MODE_DAILY) {
+            UiUtil.drawPaperCard(c, btnSingleTap, 8f * dp, 0xFFF5E6C4, UiUtil.OCHRE, 1.2f * dp, 0f, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(UiUtil.sansBold());
+            p.setColor(UiUtil.INK);
+            p.setTextSize(10.5f * dp);
+            c.drawText(GamePrefs.todayShortLabel() + " 同步盘", btnSingleTap.centerX(), btnSingleTap.centerY() + 3.8f * dp, p);
         }
-        UiUtil.drawButton(c, btnPlayType, stageMode ? "第" + stage + "关" : "无尽", UiUtil.OCHRE_LIGHT, UiUtil.INK, 1.8f * dp, 2f * dp, 0f, p, 12f * dp);
 
         // 战绩仪表条
-        RectF hud = new RectF(16f * dp, btnModeTap.bottom + 12f * dp, w - 16f * dp, btnModeTap.bottom + 72f * dp);
-        UiUtil.drawPaperCard(c, hud, 14f * dp, UiUtil.PAPER_CARD, UiUtil.INK, 2.2f * dp, 3.5f * dp, p);
+        UiUtil.drawPaperCard(c, hudRect, 14f * dp, UiUtil.PAPER_CARD, UiUtil.INK, 2.2f * dp, 3.5f * dp, p);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(UiUtil.sansBold());
         p.setTextAlign(Paint.Align.LEFT);
         p.setColor(UiUtil.INK_MUTED);
-        p.setTextSize(11f * dp);
-        c.drawText("得分", hud.left + 16f * dp, hud.top + 22f * dp, p);
+        p.setTextSize(10.5f * dp);
+        c.drawText("得分", hudRect.left + 14f * dp, hudRect.top + 20f * dp, p);
         p.setColor(UiUtil.INK);
         p.setTypeface(UiUtil.serifBold());
-        p.setTextSize(22f * dp);
-        c.drawText(String.valueOf(score), hud.left + 16f * dp, hud.bottom - 13f * dp, p);
+        p.setTextSize(21f * dp);
+        c.drawText(String.valueOf(score), hudRect.left + 14f * dp, hudRect.bottom - 12f * dp, p);
 
-        // 中央步数（<=5 心跳泛红！）
-        boolean lowMoves = movesLeft <= 5 && state != STATE_OVER;
-        float pulse = lowMoves ? (1f + 0.08f * (float) Math.sin(time * 9f)) : 1f;
+        // 中央核心指标（闯关步数 / 无尽∞ / 60秒倒计时）
+        boolean urgent = ((playMode == MODE_STAGE && movesLeft <= 5) || (isTimedMode() && timerStarted && timeLeft <= 10.0f)) && state != STATE_OVER;
+        float pulse = urgent ? (1f + 0.08f * (float) Math.sin(time * 10f)) : 1f;
         c.save();
-        c.translate(hud.centerX(), hud.centerY());
+        c.translate(hudRect.centerX(), hudRect.centerY());
         c.scale(pulse, pulse);
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(UiUtil.sansBold());
-        p.setColor(lowMoves ? UiUtil.CINNABAR : UiUtil.INK_MUTED);
-        p.setTextSize(11f * dp);
-        c.drawText("剩余步数", 0, -9f * dp, p);
-        p.setTypeface(UiUtil.serifBold());
-        p.setColor(lowMoves ? UiUtil.CINNABAR : UiUtil.INDIGO);
-        p.setTextSize(25f * dp);
-        c.drawText(String.valueOf(movesLeft), 0, 18f * dp, p);
+        p.setTextSize(10.5f * dp);
+        if (playMode == MODE_STAGE) {
+            p.setColor(urgent ? UiUtil.CINNABAR : UiUtil.INK_MUTED);
+            c.drawText("剩余步数", 0, -9f * dp, p);
+            p.setTypeface(UiUtil.serifBold());
+            p.setColor(urgent ? UiUtil.CINNABAR : UiUtil.INDIGO);
+            p.setTextSize(24f * dp);
+            c.drawText(String.valueOf(movesLeft), 0, 17f * dp, p);
+        } else if (playMode == MODE_ENDLESS) {
+            p.setColor(UiUtil.BAMBOO);
+            c.drawText("不限步数 · 已走 " + movesUsed, 0, -9f * dp, p);
+            p.setTypeface(UiUtil.serifBold());
+            p.setColor(UiUtil.BAMBOO);
+            p.setTextSize(26f * dp);
+            c.drawText("∞", 0, 18f * dp, p);
+        } else {
+            p.setColor(urgent ? UiUtil.CINNABAR : UiUtil.INK_MUTED);
+            String tCap = !timerStarted ? (playMode == MODE_DAILY ? "每日1分 · 待开局" : "限时1分 · 待开局")
+                : (playMode == MODE_DAILY ? "每日1分倒计时" : "竞速倒计时");
+            c.drawText(tCap, 0, -9f * dp, p);
+            p.setTypeface(UiUtil.serifBold());
+            p.setColor(urgent ? UiUtil.CINNABAR : (playMode == MODE_DAILY ? UiUtil.OCHRE : UiUtil.INDIGO));
+            p.setTextSize(23f * dp);
+            c.drawText(String.format(Locale.ROOT, "%.1fs", timeLeft), 0, 17f * dp, p);
+        }
         c.restore();
 
-        // 右侧目标
+        // 右侧目标 / 最高分
         p.setTextAlign(Paint.Align.RIGHT);
-        if (stageMode) {
+        if (playMode == MODE_STAGE) {
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.INK_MUTED);
-            p.setTextSize(11f * dp);
-            c.drawText(GEM_NAME[targetColor] + (iceNeed > 0 ? " · 冰" : ""), hud.right - 16f * dp, hud.top + 22f * dp, p);
+            p.setTextSize(10.5f * dp);
+            c.drawText(GEM_NAME[targetColor] + (iceNeed > 0 ? " · 冰" : ""), hudRect.right - 14f * dp, hudRect.top + 20f * dp, p);
             p.setColor(targetGot >= targetNeed ? UiUtil.BAMBOO : GEM_COL[targetColor]);
             p.setTypeface(UiUtil.serifBold());
-            p.setTextSize(18f * dp);
-            String tgt = Math.min(targetGot, targetNeed) + "/" + targetNeed + (iceNeed > 0 ? "  ❄" + iceNeed : "");
-            c.drawText(tgt, hud.right - 16f * dp, hud.bottom - 14f * dp, p);
+            p.setTextSize(17.5f * dp);
+            String tgt = Math.min(targetGot, targetNeed) + "/" + targetNeed + (iceNeed > 0 ? " ❄" + iceNeed : "");
+            c.drawText(tgt, hudRect.right - 14f * dp, hudRect.bottom - 13f * dp, p);
+        } else if (playMode == MODE_ENDLESS) {
+            p.setTypeface(UiUtil.sansBold());
+            p.setColor(UiUtil.INK_MUTED);
+            p.setTextSize(10.5f * dp);
+            c.drawText("无尽最高", hudRect.right - 14f * dp, hudRect.top + 20f * dp, p);
+            p.setColor(UiUtil.BAMBOO);
+            p.setTypeface(UiUtil.serifBold());
+            p.setTextSize(19.5f * dp);
+            c.drawText(String.valueOf(Math.max(score, prefs.getEndlessBest(swapMode))), hudRect.right - 14f * dp, hudRect.bottom - 12f * dp, p);
+        } else if (playMode == MODE_DAILY) {
+            p.setTypeface(UiUtil.sansBold());
+            p.setColor(UiUtil.INK_MUTED);
+            p.setTextSize(10.5f * dp);
+            c.drawText("今日最高", hudRect.right - 14f * dp, hudRect.top + 20f * dp, p);
+            p.setColor(UiUtil.OCHRE);
+            p.setTypeface(UiUtil.serifBold());
+            p.setTextSize(19.5f * dp);
+            c.drawText(String.valueOf(Math.max(score, prefs.getDailyBest(swapMode))), hudRect.right - 14f * dp, hudRect.bottom - 12f * dp, p);
         } else {
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.INK_MUTED);
-            p.setTextSize(11f * dp);
-            c.drawText("历史最高", hud.right - 16f * dp, hud.top + 22f * dp, p);
-            p.setColor(UiUtil.OCHRE);
+            p.setTextSize(10.5f * dp);
+            c.drawText("1分钟最高", hudRect.right - 14f * dp, hudRect.top + 20f * dp, p);
+            p.setColor(UiUtil.INDIGO);
             p.setTypeface(UiUtil.serifBold());
-            p.setTextSize(20f * dp);
-            c.drawText(String.valueOf(prefs.getBest(swapMode ? "gems_swap" : "gems_tap")), hud.right - 16f * dp, hud.bottom - 14f * dp, p);
+            p.setTextSize(19.5f * dp);
+            c.drawText(String.valueOf(Math.max(score, prefs.getSprintBest(swapMode))), hudRect.right - 14f * dp, hudRect.bottom - 12f * dp, p);
         }
 
         // 棋盘托盘
         RectF tray = new RectF(boardLeft - 8f * dp, boardTop - 8f * dp, boardLeft + boardSize + 8f * dp, boardTop + boardSize + 8f * dp);
-        int borderCol = lowMoves ? UiUtil.mixColor(UiUtil.INK, UiUtil.CINNABAR, 0.5f + 0.5f * (float) Math.sin(time * 7f)) : UiUtil.INK;
-        UiUtil.drawPaperCard(c, tray, 18f * dp, UiUtil.WOOD_DARK, borderCol, (lowMoves ? 3.4f : 2.6f) * dp, 5f * dp, p);
+        int borderCol = urgent ? UiUtil.mixColor(UiUtil.INK, UiUtil.CINNABAR, 0.5f + 0.5f * (float) Math.sin(time * 8f)) : UiUtil.INK;
+        UiUtil.drawPaperCard(c, tray, 18f * dp, UiUtil.WOOD_DARK, borderCol, (urgent ? 3.4f : 2.6f) * dp, 5f * dp, p);
 
         // 格子底衬
         for (int y = 0; y < N; y++) {
@@ -1134,7 +1381,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             c.drawText(ft.text, ft.x, ft.y, p);
         }
 
-        // 点消预览浮标
+        // 底部提示栏
         if (!swapMode && previewSet.size() >= 2 && state == STATE_IDLE) {
             int n = previewSet.size();
             int pts = Math.round(n * n * 10f * (n >= 7 ? 1.4f : 1f));
@@ -1143,77 +1390,256 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             p.setTextAlign(Paint.Align.CENTER);
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.CINNABAR);
-            p.setTextSize(13.5f * dp);
-            c.drawText(tip, w / 2f, boardTop + boardSize + 32f * dp, p);
+            p.setTextSize(13f * dp);
+            c.drawText(tip, w / 2f, boardTop + boardSize + 28f * dp, p);
         } else {
             p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.INK_MUTED);
-            p.setTextSize(12.5f * dp);
-            c.drawText(hintMsg, w / 2f, boardTop + boardSize + 32f * dp, p);
+            p.setTextSize(12f * dp);
+            c.drawText(hintMsg, w / 2f, boardTop + boardSize + 28f * dp, p);
         }
 
         c.restore();
 
         // 结算弹层
-        if (state == STATE_OVER) {
-            c.drawColor(0x70201B18);
-            UiUtil.drawPaperCard(c, modalRect, 20f * dp, UiUtil.PAPER_CARD, UiUtil.INK, 2.8f * dp, 6f * dp, p);
+        if (state == STATE_OVER && !showLeaderboard) {
+            drawGameOverModal(c, dp);
+        }
+
+        // 宣纸手作排行榜弹层
+        if (showLeaderboard) {
+            drawLeaderboardModal(c, dp);
+        }
+    }
+
+    private void drawGameOverModal(Canvas c, float dp) {
+        c.drawColor(0x70201B18);
+        UiUtil.drawPaperCard(c, modalRect, 20f * dp, UiUtil.PAPER_CARD, UiUtil.INK, 2.6f * dp, 6f * dp, p);
+
+        // 右上角 × 返回大厅
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x18201B18);
+        c.drawCircle(modalClose.centerX(), modalClose.centerY(), 14f * dp, p);
+        p.setColor(UiUtil.INK_MUTED);
+        p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(15f * dp);
+        c.drawText("✕", modalClose.centerX(), modalClose.centerY() + 5.5f * dp, p);
+
+        p.setTypeface(UiUtil.serifBold());
+        p.setColor(overWin ? UiUtil.CINNABAR : UiUtil.INK);
+        p.setTextSize(23f * dp);
+        c.drawText(overTitle, modalRect.centerX(), modalRect.top + 52f * dp, p);
+
+        if (playMode == MODE_STAGE && overWin) {
+            StringBuilder stars = new StringBuilder();
+            for (int i = 0; i < 3; i++) stars.append(i < starsEarned ? "★ " : "☆ ");
+            p.setColor(UiUtil.OCHRE);
+            p.setTextSize(27f * dp);
+            c.drawText(stars.toString().trim(), modalRect.centerX(), modalRect.top + 96f * dp, p);
+        } else if (!overBadge.isEmpty()) {
+            RectF badge = new RectF(modalRect.left + 32f * dp, modalRect.top + 74f * dp, modalRect.right - 32f * dp, modalRect.top + 106f * dp);
+            UiUtil.drawPaperCard(c, badge, 10f * dp, lastRankAchieved == 1 ? 0xFFF7E2AE : 0xFFEDE3CE, UiUtil.OCHRE, 1.4f * dp, 0f, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(UiUtil.sansBold());
+            p.setColor(lastRankAchieved == 1 ? UiUtil.CINNABAR_DARK : UiUtil.INDIGO);
+            p.setTextSize(13.5f * dp);
+            c.drawText(overBadge, badge.centerX(), badge.centerY() + 4.8f * dp, p);
+        }
+
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(UiUtil.sansBold());
+        p.setColor(UiUtil.INK_SOFT);
+        p.setTextSize(13.8f * dp);
+        c.drawText(overSub, modalRect.centerX(), modalRect.top + 144f * dp, p);
+
+        String primary = (playMode == MODE_STAGE && overWin) ? "下一关" : "再来一局";
+        String secondary = isTimedMode() ? "看排行榜" : "返回大厅";
+        UiUtil.drawButton(c, modalPrimary, primary, UiUtil.CINNABAR, UiUtil.PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+        UiUtil.drawButton(c, modalSecondary, secondary, isTimedMode() ? UiUtil.OCHRE_LIGHT : UiUtil.PAPER_WARM, UiUtil.INK, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+    }
+
+    private void drawLeaderboardModal(Canvas c, float dp) {
+        c.drawColor(0x7A201B18);
+        UiUtil.drawPaperCard(c, lbRect, 20f * dp, UiUtil.PAPER_CARD, UiUtil.INK, 2.6f * dp, 6f * dp, p);
+
+        // 标题与右上角 ×
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(UiUtil.INK);
+        p.setTypeface(UiUtil.serifBold());
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(19.5f * dp);
+        c.drawText("一分钟挑战榜", lbRect.left + 18f * dp, lbRect.top + 34f * dp, p);
+
+        p.setColor(0x18201B18);
+        c.drawCircle(lbClose.centerX(), lbClose.centerY(), 14f * dp, p);
+        p.setColor(UiUtil.INK_MUTED);
+        p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(15f * dp);
+        c.drawText("✕", lbClose.centerX(), lbClose.centerY() + 5.5f * dp, p);
+
+        // 今日一分钟 / 历史一分钟
+        UiUtil.drawButton(c, lbTabDaily, "今日榜 (" + GamePrefs.todayShortLabel() + ")",
+            lbDailyTab ? UiUtil.OCHRE : UiUtil.PAPER_WARM, lbDailyTab ? UiUtil.INK : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, lbDailyTab ? 0.3f : 0f, p, 12f * dp);
+        UiUtil.drawButton(c, lbTabAll, "历史一分钟榜",
+            !lbDailyTab ? UiUtil.INDIGO : UiUtil.PAPER_WARM, !lbDailyTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.5f * dp, 1.6f * dp, !lbDailyTab ? 0.3f : 0f, p, 12f * dp);
+
+        // 点消 / 滑换 + 改名
+        UiUtil.drawButton(c, lbTabTap, "点消", !lbSwapTab ? UiUtil.CINNABAR : UiUtil.PAPER_CARD, !lbSwapTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.4f * dp, 1.4f * dp, !lbSwapTab ? 0.25f : 0f, p, 11.5f * dp);
+        UiUtil.drawButton(c, lbTabSwap, "滑换", lbSwapTab ? UiUtil.INDIGO : UiUtil.PAPER_CARD, lbSwapTab ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT, 1.4f * dp, 1.4f * dp, lbSwapTab ? 0.25f : 0f, p, 11.5f * dp);
+        UiUtil.drawButton(c, lbEditName, "改名", UiUtil.PAPER_WARM, UiUtil.INK, 1.4f * dp, 1.4f * dp, 0f, p, 11f * dp);
+
+        // 昵称显示
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.RIGHT);
+        p.setColor(UiUtil.INK_MUTED);
+        p.setTextSize(11f * dp);
+        c.drawText(prefs.getPlayerName(), lbEditName.left - 6f * dp, lbEditName.centerY() + 4f * dp, p);
+
+        // 列表区域
+        float listTop = lbTabTap.bottom + 12f * dp;
+        float listBottom = lbPlayBtn.top - 24f * dp;
+        RectF listBox = new RectF(lbRect.left + 16f * dp, listTop, lbRect.right - 16f * dp, listBottom);
+        UiUtil.drawPaperCard(c, listBox, 12f * dp, UiUtil.PAPER, 0x33201B18, 1.2f * dp, 0f, p);
+
+        if (lbEntries.isEmpty()) {
             p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(UiUtil.serifBold());
-            p.setColor(overWin ? UiUtil.CINNABAR : UiUtil.INK);
-            p.setTextSize(24f * dp);
-            c.drawText(overTitle, modalRect.centerX(), modalRect.top + 52f * dp, p);
-
-            if (stageMode && overWin) {
-                String stars = "";
-                for (int i = 0; i < 3; i++) stars += (i < starsEarned ? "★ " : "☆ ");
-                p.setColor(UiUtil.OCHRE);
-                p.setTextSize(28f * dp);
-                c.drawText(stars.trim(), modalRect.centerX(), modalRect.top + 96f * dp, p);
-            }
             p.setTypeface(UiUtil.sansBold());
-            p.setColor(UiUtil.INK_SOFT);
-            p.setTextSize(14f * dp);
-            c.drawText(overSub, modalRect.centerX(), modalRect.top + (stageMode && overWin ? 136f : 112f) * dp, p);
+            p.setColor(UiUtil.INK_MUTED);
+            p.setTextSize(13.5f * dp);
+            c.drawText(lbDailyTab ? "今日还没有一分钟挑战成绩" : "暂无一分钟竞速记录", listBox.centerX(), listBox.centerY() - 6f * dp, p);
+            p.setTextSize(12f * dp);
+            c.drawText("点击下方按钮，立即来一局 60 秒冲榜！", listBox.centerX(), listBox.centerY() + 18f * dp, p);
+        } else {
+            int maxRows = Math.min(lbEntries.size(), Math.max(5, (int) ((listBox.height() - 12f * dp) / (30f * dp))));
+            float rowH = (listBox.height() - 12f * dp) / Math.max(1, maxRows);
+            for (int i = 0; i < maxRows; i++) {
+                GamePrefs.RankEntry e = lbEntries.get(i);
+                float ry = listBox.top + 6f * dp + i * rowH;
+                float cy = ry + rowH / 2f;
+                if (i % 2 == 1) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(0x0C201B18);
+                    c.drawRoundRect(listBox.left + 6f * dp, ry + 1f * dp, listBox.right - 6f * dp, ry + rowH - 1f * dp, 6f * dp, 6f * dp, p);
+                }
+                // 名次徽章
+                int badgeCol = i == 0 ? 0xFFD18F2A : (i == 1 ? 0xFF7E8C99 : (i == 2 ? 0xFFB06D46 : UiUtil.PAPER_WARM));
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(badgeCol);
+                c.drawCircle(listBox.left + 22f * dp, cy, 10.5f * dp, p);
+                p.setColor(i < 3 ? UiUtil.PAPER_CARD : UiUtil.INK_SOFT);
+                p.setTypeface(UiUtil.serifBold());
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(11.5f * dp);
+                c.drawText(String.valueOf(i + 1), listBox.left + 22f * dp, cy + 4f * dp, p);
 
-            String primary = (stageMode && overWin) ? "下一关" : "再来一局";
-            UiUtil.drawButton(c, modalPrimary, primary, UiUtil.CINNABAR, UiUtil.PAPER_CARD, 2f * dp, 3f * dp, 0f, p, 14f * dp);
-            UiUtil.drawButton(c, modalSecondary, "返回大厅", UiUtil.PAPER_WARM, UiUtil.INK, 2f * dp, 3f * dp, 0f, p, 14f * dp);
+                // 昵称与连消
+                p.setTextAlign(Paint.Align.LEFT);
+                p.setTypeface(UiUtil.sansBold());
+                p.setColor(UiUtil.INK);
+                p.setTextSize(12.5f * dp);
+                c.drawText(e.name, listBox.left + 40f * dp, cy + 4.2f * dp, p);
+
+                // 时间标签
+                p.setColor(UiUtil.INK_MUTED);
+                p.setTextSize(10.5f * dp);
+                c.drawText("×" + Math.max(1, e.maxCombo) + " · " + e.timeLabel, listBox.centerX() - 4f * dp, cy + 3.8f * dp, p);
+
+                // 分数
+                p.setTextAlign(Paint.Align.RIGHT);
+                p.setTypeface(UiUtil.serifBold());
+                p.setColor(i == 0 ? UiUtil.CINNABAR : UiUtil.INK);
+                p.setTextSize(14.5f * dp);
+                c.drawText(String.valueOf(e.score), listBox.right - 14f * dp, cy + 5f * dp, p);
+            }
         }
+
+        // 底部说明与按钮
+        p.setStyle(Paint.Style.FILL);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(UiUtil.sansBold());
+        p.setColor(UiUtil.INK_MUTED);
+        p.setTextSize(10.5f * dp);
+        c.drawText("每日固定棋盘公平冲榜 · 本机榜（已预留联机同步接口）", lbRect.centerX(), lbPlayBtn.top - 8f * dp, p);
+
+        UiUtil.drawButton(c, lbPlayBtn, "去冲每日1分", UiUtil.CINNABAR, UiUtil.PAPER_CARD, 1.8f * dp, 2.6f * dp, 0f, p, 13f * dp);
+        UiUtil.drawButton(c, lbBackBtn, "关闭", UiUtil.PAPER_WARM, UiUtil.INK, 1.8f * dp, 2.6f * dp, 0f, p, 13f * dp);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
+
+        if (showLeaderboard) {
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                if (lbClose.contains(x, y) || lbBackBtn.contains(x, y) || !lbRect.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    showLeaderboard = false;
+                } else if (lbTabDaily.contains(x, y) && !lbDailyTab) {
+                    lbDailyTab = true; audio.select(); haptics.tap(); refreshLeaderboard();
+                } else if (lbTabAll.contains(x, y) && lbDailyTab) {
+                    lbDailyTab = false; audio.select(); haptics.tap(); refreshLeaderboard();
+                } else if (lbTabTap.contains(x, y) && lbSwapTab) {
+                    lbSwapTab = false; audio.select(); haptics.tap(); refreshLeaderboard();
+                } else if (lbTabSwap.contains(x, y) && !lbSwapTab) {
+                    lbSwapTab = true; audio.select(); haptics.tap(); refreshLeaderboard();
+                } else if (lbEditName.contains(x, y)) {
+                    audio.select(); haptics.tap(); promptEditPlayerName();
+                } else if (lbPlayBtn.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    swapMode = lbSwapTab;
+                    showLeaderboard = false;
+                    startNewGame(MODE_DAILY);
+                }
+                invalidate();
+            }
+            return true;
+        }
+
         if (state == STATE_OVER) {
             if (e.getAction() == MotionEvent.ACTION_UP) {
-                if (modalPrimary.contains(x, y)) {
-                    audio.select(); haptics.tap();
-                    if (stageMode && overWin) stage++;
-                    startNewGame(stageMode);
-                } else if (modalSecondary.contains(x, y)) {
+                if (modalClose.contains(x, y)) {
                     audio.select(); haptics.tap();
                     onBack.run();
+                } else if (modalPrimary.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    if (playMode == MODE_STAGE && overWin) stage++;
+                    startNewGame(playMode);
+                } else if (modalSecondary.contains(x, y)) {
+                    audio.select(); haptics.tap();
+                    if (isTimedMode()) {
+                        openLeaderboard(playMode == MODE_DAILY, swapMode);
+                    } else {
+                        onBack.run();
+                    }
                 }
             }
             return true;
         }
+
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             if (btnBack.contains(x, y)) { audio.select(); haptics.tap(); onBack.run(); return true; }
-            if (btnReset.contains(x, y)) { audio.select(); haptics.tap(); startNewGame(stageMode); return true; }
+            if (btnRank.contains(x, y)) { audio.select(); haptics.tap(); openLeaderboard(playMode != MODE_SPRINT, swapMode); return true; }
+            if (btnReset.contains(x, y)) { audio.select(); haptics.tap(); startNewGame(playMode); return true; }
+            for (int i = 0; i < 4; i++) {
+                if (btnModes[i].contains(x, y)) {
+                    if (playMode != i) {
+                        audio.select(); haptics.tap();
+                        startNewGame(i);
+                    }
+                    return true;
+                }
+            }
             if (btnModeTap.contains(x, y) && swapMode) {
-                swapMode = false; audio.select(); haptics.tap(); startNewGame(stageMode); return true;
+                swapMode = false; audio.select(); haptics.tap(); startNewGame(playMode); return true;
             }
             if (btnModeSwap.contains(x, y) && !swapMode) {
-                swapMode = true; audio.select(); haptics.tap(); startNewGame(stageMode); return true;
-            }
-            if (btnPlayType.contains(x, y)) {
-                audio.select(); haptics.tap();
-                startNewGame(!stageMode);
-                return true;
+                swapMode = true; audio.select(); haptics.tap(); startNewGame(playMode); return true;
             }
             if (!swapMode && btnSingleTap.contains(x, y)) {
                 prefs.setGemSingleTap(!prefs.isGemSingleTap());
@@ -1222,7 +1648,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 hintMsg = prefs.isGemSingleTap() ? "点一片同色玉石直接引爆" : "先点选预览得分，再点一次引爆";
                 return true;
             }
-            if (state != STATE_IDLE) return true;
+            if (state != STATE_IDLE || timeExpired) return true;
             int gx = (int) Math.floor((x - boardLeft) / cellSize);
             int gy = (int) Math.floor((y - boardTop) / cellSize);
             if (!isValid(gx, gy) || grid[gy][gx] == null) { previewSet.clear(); return true; }
@@ -1236,7 +1662,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
                 handlePointClearTap(gx, gy);
             }
             return true;
-        } else if (e.getAction() == MotionEvent.ACTION_MOVE && swapMode && draggingSwap && state == STATE_IDLE) {
+        } else if (e.getAction() == MotionEvent.ACTION_MOVE && swapMode && draggingSwap && state == STATE_IDLE && !timeExpired) {
             float dx = x - touchDownX, dy = y - touchDownY;
             float thresh = cellSize * 0.34f;
             if (Math.max(Math.abs(dx), Math.abs(dy)) >= thresh) {
@@ -1262,7 +1688,6 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
     private void handlePointClearTap(int gx, int gy) {
         Tile t = grid[gy][gx];
         if (t == null) return;
-        // 直接点道具即可触发
         if (t.booster != BOOST_NONE) {
             combo = 0;
             Set<Integer> s = new HashSet<>();
@@ -1291,7 +1716,7 @@ public class GemsGameView extends View implements Choreographer.FrameCallback {
             int spBoost = BOOST_NONE;
             if (g.size() >= 9) spBoost = BOOST_ORB;
             else if (g.size() >= 7) spBoost = BOOST_BOMB;
-            else if (g.size() >= 5) spBoost = rng.nextBoolean() ? BOOST_ROW : BOOST_COL;
+            else if (g.size() >= 5) spBoost = boardRng.nextBoolean() ? BOOST_ROW : BOOST_COL;
             combo = 0;
             triggerBurst(g, spBoost, gx, gy, t.color, true);
         }

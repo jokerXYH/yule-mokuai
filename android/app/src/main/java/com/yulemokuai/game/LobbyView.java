@@ -126,19 +126,19 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         btnHaptic.set(btnUpdate.left - gap - iconSz, headerTop, btnUpdate.left - gap, headerTop + iconSz);
         btnSound.set(btnHaptic.left - gap - iconSz, headerTop, btnHaptic.left - gap, headerTop + iconSz);
 
-        float contentTop = headerTop + iconSz + 22f * dp;
-        float availH = h - contentTop - Math.max(bottomInset, 16f * dp) - 138f * dp;
-        float heroH = Math.min(availH * 0.48f, Math.max(200f * dp, w * 0.62f));
+        float contentTop = headerTop + iconSz + 20f * dp;
+        float availH = h - contentTop - Math.max(bottomInset, 14f * dp) - 144f * dp;
+        float heroH = Math.min(availH * 0.48f, Math.max(196f * dp, w * 0.60f));
         cardRect.set(pad, contentTop, w - pad, contentTop + heroH);
 
-        float rowTop = cardRect.bottom + 18f * dp;
-        float subH = Math.min(availH - heroH - 18f * dp, Math.max(206f * dp, w * 0.59f));
+        float rowTop = cardRect.bottom + 15f * dp;
+        float subH = Math.min(availH - heroH - 15f * dp, Math.max(198f * dp, w * 0.56f));
         float halfW = (w - pad * 2f - 14f * dp) / 2f;
         gemsRect.set(pad, rowTop, pad + halfW, rowTop + subH);
         colorRect.set(gemsRect.right + 14f * dp, rowTop, w - pad, rowTop + subH);
 
         float smallTop = gemsRect.bottom + 14f * dp;
-        float smallH = Math.min(80f * dp, h - Math.max(bottomInset, 16f * dp) - 46f * dp - smallTop);
+        float smallH = Math.min(88f * dp, Math.max(70f * dp, h - Math.max(bottomInset, 14f * dp) - 44f * dp - smallTop));
         runnerRect.set(pad, smallTop, gemsRect.right, smallTop + smallH);
         ringRect.set(colorRect.left, smallTop, w - pad, smallTop + smallH);
         float mw = Math.min(w - 36f * dp, 344f * dp);
@@ -249,16 +249,23 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         // 副卡右：窑彩辨色
         drawColorCard(c, colorRect, pressAnim[2], Math.min(dp, colorRect.height()/208f));
 
-        drawSmallGame(c, runnerRect, emblemGate, "跃门突击", "穿门增弹", 0xFF163A52, pressAnim[7], dp);
-        drawSmallGame(c, ringRect, emblemRing, "星环棋", "复制 · 跳跃", 0xFF18273D, pressAnim[8], dp);
+        drawSmallGame(c, runnerRect, emblemGate, "跃门突击", "穿门增弹", "定点防守",
+            0xFFE5ECF2, 0xFFD2DFE8, UiUtil.INDIGO, pressAnim[7], dp, 0.6f);
+        int ringBest = prefs.getBest("ring");
+        drawSmallGame(c, ringRect, emblemRing, "星环棋", "复制 · 跳跃",
+            ringBest > 0 ? "最高占子 " + ringBest : "双难度对弈",
+            0xFFF1E7D2, 0xFFE5D6B7, UiUtil.CINNABAR_DARK, pressAnim[8], dp, 2.2f);
 
         // 底部战绩条
-        float footY = h - Math.max(bottomInset, 14f * dp) - 20f * dp;
+        float footY = h - Math.max(bottomInset, 14f * dp) - 18f * dp;
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(UiUtil.sansBold());
         p.setColor(UiUtil.INK_MUTED);
-        p.setTextSize(12f * dp);
-        String foot = "已战卡牌 " + prefs.getCardGames() + " 局 · 消消闯关 第 " + prefs.getGemStage() + " 关 · 窑彩最高 " + prefs.getBest("color_timed");
+        p.setTextSize(11.5f * dp);
+        int dailyBest = prefs.getAnyDailyBestToday();
+        String foot = dailyBest > 0
+            ? "卡牌 " + prefs.getCardGames() + " 局 · 消消第 " + prefs.getGemStage() + " 关 · 今日1分 " + dailyBest
+            : "卡牌 " + prefs.getCardGames() + " 局 · 消消第 " + prefs.getGemStage() + " 关 · 窑彩最高 " + prefs.getBest("color_timed");
         c.drawText(foot, w / 2f, footY, p);
 
         if (showAbout) {
@@ -272,14 +279,14 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             c.drawText("星图游廊 · v" + BuildConfig.VERSION_NAME, modalRect.centerX(), modalRect.top + 40f * dp, p);
             p.setTypeface(UiUtil.sansBold());
             p.setColor(UiUtil.INK_SOFT);
-            p.setTextSize(12.8f * dp);
+            p.setTextSize(12.5f * dp);
             String[] lines = {
                 "• 星海四舰：横屏四人身份战舰卡牌，万局平衡调优",
-                "• 琉璃消消：点消 + 滑换三消双模式，含道具组合",
+                "• 琉璃消消：闯关 / 真·无尽 / 1分钟竞速与每日挑战榜",
                 "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
                 "• 星环棋：双难度对弈　·　跃门突击：定点防守",
-                "• 在线更新：经 jokerx.top 校验下载，覆盖保留记录",
-                "无广告 · 无账号 · 战绩均保存在本机"
+                "• 自动更新：进入游戏自动检测推荐，覆盖保留战绩",
+                "无广告 · 无账号 · 战绩与榜单保存在本机"
             };
             float ly = modalRect.top + 78f * dp;
             for (String ln : lines) {
@@ -291,19 +298,43 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         }
     }
 
-    private void drawSmallGame(Canvas c, RectF r, Bitmap icon, String title, String sub, int bg, float press, float dp) {
-        c.save();
-        c.translate(0, press * 3f * dp);
-        UiUtil.drawPaperCard(c, r, 15f * dp, bg, UiUtil.INK, 2f * dp, (4f - press * 3f) * dp, p);
-        float size = Math.min(r.width() * .32f, Math.min(60f * dp, r.height() * .78f));
-        float x = r.left + size + 18f * dp;
-        drawBitmapCentered(c, icon, r.left + 10f * dp + size / 2, r.centerY(), size);
-        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT); p.setColor(0xFFFFDA83);
-        p.setTypeface(UiUtil.serifBold()); p.setTextSize(Math.min(18f * dp, (r.right-x-6f*dp)/4));
-        c.drawText(title, x, r.centerY() - 1f * dp, p);
-        p.setColor(0xFFDDEAF1); p.setTextSize(12f * dp); p.setTypeface(UiUtil.sansBold());
-        c.drawText(sub, x, r.centerY() + 18f * dp, p);
-        c.restore();
+    private void drawSmallGame(Canvas c, RectF r, Bitmap icon, String title, String sub, String tag,
+                               int bg, int pillBg, int pillFg, float press, float dp, float phase) {
+        float off = 4.5f * dp;
+        float dy = press * off * 0.7f;
+        RectF sr = new RectF(r.left, r.top + dy, r.right, r.bottom + dy);
+        UiUtil.drawPaperCard(c, sr, 17f * dp, bg, UiUtil.INK, 2.2f * dp, Math.max(0f, off - dy), p);
+
+        float size = Math.min(sr.width() * 0.30f, Math.min(54f * dp, sr.height() * 0.70f));
+        float bob = (float) Math.sin(time * 2.3f + phase) * 2f * dp;
+        float iconCx = sr.left + 12f * dp + size / 2f;
+        float iconCy = sr.centerY();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x1C201B18);
+        c.drawCircle(iconCx, iconCy + bob + 3f * dp, size * 0.46f, p);
+        drawBitmapCentered(c, icon, iconCx, iconCy + bob, size);
+
+        float x = iconCx + size / 2f + 10f * dp;
+        float maxW = Math.max(40f * dp, sr.right - x - 10f * dp);
+        p.setStyle(Paint.Style.FILL);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setColor(UiUtil.INK);
+        p.setTypeface(UiUtil.serifBold());
+        p.setTextSize(Math.min(17.5f * dp, maxW / 4.0f));
+        c.drawText(title, x, sr.top + sr.height() * 0.37f, p);
+
+        p.setTypeface(UiUtil.sansBold());
+        p.setColor(UiUtil.INK_MUTED);
+        p.setTextSize(10.8f * dp);
+        c.drawText(sub, x, sr.top + sr.height() * 0.59f, p);
+
+        RectF pill = new RectF(x, sr.bottom - 24f * dp, sr.right - 10f * dp, sr.bottom - 8f * dp);
+        p.setColor(pillBg);
+        c.drawRoundRect(pill, 6f * dp, 6f * dp, p);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setColor(pillFg);
+        p.setTextSize(9.8f * dp);
+        c.drawText(tag, pill.centerX(), pill.centerY() + 3.4f * dp, p);
     }
 
     private void drawIconBtn(Canvas c, RectF r, String ch, int bg, float press, float dp, boolean badge) {
@@ -448,15 +479,19 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         c.drawText("琉璃消消", cx, sr.bottom - 76f * dp, p);
         p.setTypeface(UiUtil.sansBold());
         p.setColor(UiUtil.INK_MUTED);
-        p.setTextSize(11.5f * dp);
-        c.drawText("点消 + 滑换双模式", cx, sr.bottom - 55f * dp, p);
+        p.setTextSize(11.2f * dp);
+        c.drawText("无尽 · 1分钟榜 · 闯关", cx, sr.bottom - 55f * dp, p);
 
         RectF pill = new RectF(sr.left + 16f * dp, sr.bottom - 40f * dp, sr.right - 16f * dp, sr.bottom - 14f * dp);
         p.setColor(0xFFEEE0C7);
         c.drawRoundRect(pill, 8f * dp, 8f * dp, p);
         p.setColor(UiUtil.CINNABAR_DARK);
-        p.setTextSize(11.5f * dp);
-        c.drawText("最高 " + Math.max(prefs.getBest("gems_tap"), prefs.getBest("gems_swap")), pill.centerX(), pill.centerY() + 4f * dp, p);
+        p.setTextSize(11.2f * dp);
+        int todayBest = prefs.getAnyDailyBestToday();
+        String gemTag = todayBest > 0
+            ? "今日1分 " + todayBest
+            : "最高 " + Math.max(prefs.getBest("gems_tap"), prefs.getBest("gems_swap"));
+        c.drawText(gemTag, pill.centerX(), pill.centerY() + 4f * dp, p);
     }
 
     private void drawColorCard(Canvas c, RectF r, float press, float dp) {
