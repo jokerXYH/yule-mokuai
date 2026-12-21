@@ -1261,17 +1261,124 @@ window.GardenModule = (() => {
     statsFn?.();
   }
 
+  function isStormScene() {
+    return !!(st && !st.sandbox && st.level && st.level.id >= 4 && st.level.id <= 6);
+  }
+
+  function drawSceneAtmosphereBack(storm) {
+    // 1) Gentle swaying dappled tree-canopy shadow across upper rough turf
+    ctx.save();
+    const sway = Math.sin(st.time * 0.75) * 9;
+    ctx.fillStyle = storm ? "rgba(12, 20, 32, 0.14)" : "rgba(24, 38, 12, 0.085)";
+    const blobs = [
+      [270 + sway, 185, 118, 34, -0.10],
+      [560 - sway * 0.7, 174, 132, 30, 0.08],
+      [895 + sway * 0.85, 186, 124, 32, -0.06],
+      [340 + sway * 0.5, 650, 140, 26, 0.04],
+    ];
+    for (const [bx, by, rx, ry, rot] of blobs) {
+      ctx.beginPath();
+      ctx.ellipse(bx, by, rx, ry, rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2) Warm flickering brass porch lantern glow at (88, 156) spilling onto planks & stones
+    const flick = 0.88 + 0.12 * Math.sin(st.time * 6.4) * Math.cos(st.time * 2.7);
+    const lRad = (storm ? 118 : 88) * flick;
+    const lg = ctx.createRadialGradient(88, 156, 4, 88, 156, lRad);
+    lg.addColorStop(0, storm ? "rgba(255, 226, 128, 0.44)" : "rgba(255, 224, 126, 0.24)");
+    lg.addColorStop(0.45, storm ? "rgba(255, 186, 78, 0.18)" : "rgba(255, 186, 78, 0.08)");
+    lg.addColorStop(1, "rgba(255, 180, 70, 0)");
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(88, 156, lRad, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3) Chapter 2 (星轨雷庭) moody overcast dusk-storm tint over ground
+    if (storm) {
+      ctx.fillStyle = "rgba(18, 30, 52, 0.22)";
+      ctx.fillRect(0, 0, G.width, G.height);
+    }
+    ctx.restore();
+  }
+
+  function drawSceneWeatherFront(storm) {
+    ctx.save();
+    if (storm) {
+      // Wind-driven diagonal storm rain streaks & tiny rough-turf raindrop ripples!
+      ctx.strokeStyle = "rgba(196, 226, 255, 0.30)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      const t = st.time;
+      for (let i = 0; i < 42; i++) {
+        const seed = i * 197.3;
+        const rx = ((seed * 3.1 - t * 240) % (G.width + 160) + (G.width + 160)) % (G.width + 160) - 80;
+        const ry = ((seed * 5.7 + t * 620) % (G.height + 120)) - 60;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 9, ry + 24);
+      }
+      ctx.stroke();
+
+      // Tiny splashes on grass & flagstones
+      ctx.strokeStyle = "rgba(206, 234, 255, 0.24)";
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 10; i++) {
+        const cyc = (t * 2.1 + i * 0.37) % 1;
+        const sx = 140 + ((i * 113 + Math.floor(t * 2.1 + i * 0.37) * 67) % 1020);
+        const sy = 170 + ((i * 89 + Math.floor(t * 2.1 + i * 0.37) * 53) % 490);
+        ctx.globalAlpha = (1 - cyc) * 0.45;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 3 + cyc * 9, 1.4 + cyc * 3.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      // Morning yard drifting dandelion seeds & warm sunlit pollen motes
+      for (const m of motes) {
+        const a = 0.20 + 0.22 * (0.5 + 0.5 * Math.sin(st.time * 2.2 + m.phase));
+        ctx.fillStyle = `rgba(255, 248, 206, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCornerBrackets(x0, y0, w, h, stroke, fill, corner = 15, lineW = 3) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x0 + 3, y0 + 3, w - 6, h - 6);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineW;
+    ctx.lineCap = "square";
+    const x1 = x0 + 4, y1 = y0 + 4, x2 = x0 + w - 4, y2 = y0 + h - 4;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + corner); ctx.lineTo(x1, y1); ctx.lineTo(x1 + corner, y1);
+    ctx.moveTo(x2 - corner, y1); ctx.lineTo(x2, y1); ctx.lineTo(x2, y1 + corner);
+    ctx.moveTo(x2, y2 - corner); ctx.lineTo(x2, y2); ctx.lineTo(x2 - corner, y2);
+    ctx.moveTo(x1 + corner, y2); ctx.lineTo(x1, y2); ctx.lineTo(x1, y2 - corner);
+    ctx.stroke();
+  }
+
   // =========================================================================
   // Rendering Pipeline
   // =========================================================================
   function render() {
     if (!ctx || !st) return;
+    const storm = isStormScene();
     ctx.save();
     if (st.shake > 0.1) ctx.translate((Math.random() * 2 - 1) * st.shake, (Math.random() * 2 - 1) * st.shake * 0.7);
 
-    if (atlas.lawn) ctx.drawImage(atlas.lawn, 0, 0, G.width, G.height);
-    else { ctx.fillStyle = "#5c9240"; ctx.fillRect(0, 0, G.width, G.height); }
+    if (atlas.lawn) {
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(atlas.lawn, 0, 0, G.width, G.height);
+      ctx.imageSmoothingEnabled = prevSmooth;
+    } else {
+      ctx.fillStyle = "#567c2c";
+      ctx.fillRect(0, 0, G.width, G.height);
+    }
 
+    drawSceneAtmosphereBack(storm);
     drawPlacementHighlights();
 
     // Ambush rumbling soil warning cracks on grass!
@@ -1362,13 +1469,7 @@ window.GardenModule = (() => {
       ctx.restore();
     }
 
-    ctx.save();
-    for (const m of motes) {
-      const a = 0.20 + 0.22 * (0.5 + 0.5 * Math.sin(st.time * 2.2 + m.phase));
-      ctx.fillStyle = `rgba(255, 248, 200, ${a.toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
+    drawSceneWeatherFront(storm);
 
     if (st.skyFlash > 0) {
       ctx.fillStyle = `rgba(230, 246, 255, ${(st.skyFlash * 0.9).toFixed(2)})`;
@@ -1425,11 +1526,12 @@ window.GardenModule = (() => {
             const pulse = 0.55 + 0.45 * Math.sin(st.time * 7);
             const hCost = getHybridCost(hyb);
             ctx.save();
-            ctx.fillStyle = `rgba(255, 220, 74, ${0.18 + pulse * 0.14})`;
-            ctx.strokeStyle = `rgba(255, 214, 52, ${0.72 + pulse * 0.25})`;
-            ctx.lineWidth = 3;
-            ctx.strokeRect(x0 + 3, y0 + 3, G.cellW - 6, G.cellH - 6);
-            ctx.fillRect(x0 + 3, y0 + 3, G.cellW - 6, G.cellH - 6);
+            drawCornerBrackets(
+              x0, y0, G.cellW, G.cellH,
+              `rgba(255, 224, 78, ${(0.78 + pulse * 0.22).toFixed(2)})`,
+              `rgba(255, 218, 66, ${(0.10 + pulse * 0.10).toFixed(2)})`,
+              17, 3.4
+            );
             ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "center";
             ctx.strokeStyle = "#2b1c0c"; ctx.lineWidth = 3;
             ctx.strokeText(`✦可融合 (${hCost})`, x0 + G.cellW / 2, y0 + 18);
@@ -1445,13 +1547,21 @@ window.GardenModule = (() => {
       const ex = st.grid[row][col];
       ctx.save();
       if (st.shovel) {
-        ctx.fillStyle = ex ? "rgba(220, 60, 48, 0.30)" : "rgba(255,255,255,0.12)";
-        ctx.fillRect(x0 + 2, y0 + 2, G.cellW - 4, G.cellH - 4);
+        drawCornerBrackets(
+          x0, y0, G.cellW, G.cellH,
+          ex ? "rgba(255, 118, 96, 0.92)" : "rgba(255, 248, 224, 0.45)",
+          ex ? "rgba(214, 52, 42, 0.24)" : "rgba(255, 255, 255, 0.08)",
+          15, 3
+        );
       } else if (st.selectedCard) {
         const hyb = ex ? Data.findHybrid(ex.type, st.selectedCard) : null;
         if (!ex || hyb) {
-          ctx.fillStyle = hyb ? "rgba(255, 216, 64, 0.34)" : "rgba(255, 255, 220, 0.25)";
-          ctx.fillRect(x0 + 2, y0 + 2, G.cellW - 4, G.cellH - 4);
+          drawCornerBrackets(
+            x0, y0, G.cellW, G.cellH,
+            hyb ? "rgba(255, 226, 86, 0.96)" : "rgba(255, 250, 210, 0.84)",
+            hyb ? "rgba(255, 214, 58, 0.24)" : "rgba(255, 252, 214, 0.14)",
+            16, 3.2
+          );
           const c = Data.cellCenter(row, col);
           ctx.globalAlpha = 0.65;
           Rig.drawPlantRig(ctx, atlas, {
@@ -1459,8 +1569,7 @@ window.GardenModule = (() => {
             x: c.x, y: c.y, hp: 100, maxHp: 100, phase: 0, spawnScale: 1, hitTimer: 0, lookX: 0.6, lookY: 0,
           }, st.time);
         } else {
-          ctx.fillStyle = "rgba(216, 54, 46, 0.25)";
-          ctx.fillRect(x0 + 2, y0 + 2, G.cellW - 4, G.cellH - 4);
+          drawCornerBrackets(x0, y0, G.cellW, G.cellH, "rgba(232, 82, 70, 0.82)", "rgba(216, 54, 46, 0.18)", 14, 2.8);
         }
       }
       ctx.restore();

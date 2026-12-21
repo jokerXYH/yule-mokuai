@@ -44,6 +44,7 @@ public final class GardenView extends View implements Choreographer.FrameCallbac
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint addPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lawnPaint = new Paint();
     private final RectF tmpR = new RectF();
     private final Path tmpP = new Path();
 
@@ -1299,11 +1300,14 @@ public final class GardenView extends View implements Choreographer.FrameCallbac
         if (shake > 0.1f) c.translate((rng.nextFloat() * 2f - 1f) * shake, (rng.nextFloat() * 2f - 1f) * shake * 0.7f);
 
         if (atlas.getLawn() != null) {
-            c.drawBitmap(atlas.getLawn(), null, new RectF(0, 0, GardenData.WORLD_W, GardenData.WORLD_H), null);
+            tmpR.set(0f, 0f, GardenData.WORLD_W, GardenData.WORLD_H);
+            c.drawBitmap(atlas.getLawn(), null, tmpR, lawnPaint);
         } else {
-            c.drawColor(0xFF5C9240);
+            c.drawColor(0xFF567C2C);
         }
 
+        boolean storm = !sandbox && level != null && level.id >= 4 && level.id <= 6;
+        drawSceneAtmosphereBack(c, storm);
         drawPlacementHighlights(c);
         drawAmbushes(c);
 
@@ -1357,6 +1361,50 @@ public final class GardenView extends View implements Choreographer.FrameCallbac
         if (modalOpen) drawModal(c, w, h, dp);
     }
 
+    private void drawSceneAtmosphereBack(Canvas c, boolean storm) {
+        // 1) Swaying dappled tree-canopy shadows across upper rough lawn (zero-GC)
+        float sway = (float) Math.sin(time * 0.75f) * 9f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(storm ? Color.argb(36, 12, 20, 32) : Color.argb(22, 24, 38, 12));
+        tmpR.set(270f + sway - 118f, 185f - 34f, 270f + sway + 118f, 185f + 34f); c.drawOval(tmpR, p);
+        tmpR.set(560f - sway * 0.7f - 132f, 174f - 30f, 560f - sway * 0.7f + 132f, 174f + 30f); c.drawOval(tmpR, p);
+        tmpR.set(895f + sway * 0.85f - 124f, 186f - 32f, 895f + sway * 0.85f + 124f, 186f + 32f); c.drawOval(tmpR, p);
+        tmpR.set(340f + sway * 0.5f - 140f, 650f - 26f, 340f + sway * 0.5f + 140f, 650f + 26f); c.drawOval(tmpR, p);
+
+        // 2) Flickering warm porch lantern aura at (88, 156) (zero-GC concentric falloff)
+        float flick = 0.88f + 0.12f * (float) (Math.sin(time * 6.4f) * Math.cos(time * 2.7f));
+        float baseR = (storm ? 114f : 86f) * flick;
+        int baseA = storm ? 42 : 24;
+        for (int k = 3; k >= 1; k--) {
+            float r = baseR * (k / 3f);
+            p.setColor(Color.argb(baseA / k + (k == 1 ? 24 : 0), 255, 212, 108));
+            c.drawCircle(88f, 156f, r, p);
+        }
+
+        // 3) Chapter 2 (星轨雷庭) overcast dusk-storm grading
+        if (storm) {
+            p.setColor(Color.argb(56, 18, 30, 52));
+            c.drawRect(0f, 0f, GardenData.WORLD_W, GardenData.WORLD_H, p);
+        }
+    }
+
+    private void drawCornerBrackets(Canvas c, float x0, float y0, float w, float h, int strokeCol, int fillCol, float corner, float lineW) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(fillCol);
+        c.drawRect(x0 + 3f, y0 + 3f, x0 + w - 3f, y0 + h - 3f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.SQUARE);
+        p.setStrokeWidth(lineW);
+        p.setColor(strokeCol);
+        float x1 = x0 + 4f, y1 = y0 + 4f, x2 = x0 + w - 4f, y2 = y0 + h - 4f;
+        tmpP.reset();
+        tmpP.moveTo(x1, y1 + corner); tmpP.lineTo(x1, y1); tmpP.lineTo(x1 + corner, y1);
+        tmpP.moveTo(x2 - corner, y1); tmpP.lineTo(x2, y1); tmpP.lineTo(x2, y1 + corner);
+        tmpP.moveTo(x2, y2 - corner); tmpP.lineTo(x2, y2); tmpP.lineTo(x2 - corner, y2);
+        tmpP.moveTo(x1 + corner, y2); tmpP.lineTo(x1, y2); tmpP.lineTo(x1, y2 - corner);
+        c.drawPath(tmpP, p);
+    }
+
     private void drawPlacementHighlights(Canvas c) {
         if (selectedCard == null) return;
         for (int r = 0; r < GardenData.ROWS; r++) {
@@ -1368,13 +1416,12 @@ public final class GardenView extends View implements Choreographer.FrameCallbac
                     float x0 = GardenData.GRID_X0 + col * GardenData.CELL_W;
                     float y0 = GardenData.GRID_Y0 + r * GardenData.CELL_H;
                     float pulse = 0.55f + 0.45f * (float) Math.sin(time * 7f);
-                    p.setStyle(Paint.Style.FILL);
-                    p.setColor(Color.argb((int) ((0.18f + pulse * 0.14f) * 255f), 255, 220, 74));
-                    c.drawRect(x0 + 3f, y0 + 3f, x0 + GardenData.CELL_W - 3f, y0 + GardenData.CELL_H - 3f, p);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setColor(Color.argb((int) ((0.72f + pulse * 0.25f) * 255f), 255, 214, 52));
-                    p.setStrokeWidth(3f);
-                    c.drawRect(x0 + 3f, y0 + 3f, x0 + GardenData.CELL_W - 3f, y0 + GardenData.CELL_H - 3f, p);
+                    drawCornerBrackets(
+                        c, x0, y0, GardenData.CELL_W, GardenData.CELL_H,
+                        Color.argb((int) ((0.78f + pulse * 0.22f) * 255f), 255, 224, 78),
+                        Color.argb((int) ((0.10f + pulse * 0.10f) * 255f), 255, 218, 66),
+                        17f, 3.4f
+                    );
                     p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(13f);
                     p.setTypeface(UiUtil.sansBold());
                     p.setColor(0xFF2B1C0C);
@@ -1468,12 +1515,38 @@ public final class GardenView extends View implements Choreographer.FrameCallbac
                 c.drawCircle(pt.x, pt.y, pt.r, p);
             }
         }
-        // Ambient sunlit pollen motes
-        p.setStyle(Paint.Style.FILL);
-        for (Mote m : motes) {
-            int a = (int) ((0.20f + 0.22f * (0.5f + 0.5f * (float) Math.sin(time * 2.2f + m.phase))) * 255f);
-            p.setColor(Color.argb(a, 255, 248, 200));
-            c.drawCircle(m.x, m.y, m.r, p);
+        // Ambient weather: Chapter 2 diagonal storm rain vs Chapter 1 morning dandelion pollen
+        boolean storm = !sandbox && level != null && level.id >= 4 && level.id <= 6;
+        if (storm) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(1.5f);
+            p.setColor(Color.argb(78, 196, 226, 255));
+            for (int i = 0; i < 42; i++) {
+                float seed = i * 197.3f;
+                float spanX = GardenData.WORLD_W + 160f;
+                float rx = (((seed * 3.1f - time * 240f) % spanX) + spanX) % spanX - 80f;
+                float ry = ((seed * 5.7f + time * 620f) % (GardenData.WORLD_H + 120f)) - 60f;
+                c.drawLine(rx, ry, rx - 9f, ry + 24f, p);
+            }
+            p.setStrokeWidth(1.2f);
+            for (int i = 0; i < 10; i++) {
+                float raw = time * 2.1f + i * 0.37f;
+                float cyc = raw - (float) Math.floor(raw);
+                int step = (int) Math.floor(raw);
+                float sx = 140f + ((i * 113 + step * 67) & 0x7FFFFFFF) % 1020;
+                float sy = 170f + ((i * 89 + step * 53) & 0x7FFFFFFF) % 490;
+                p.setColor(Color.argb((int) ((1f - cyc) * 110f), 206, 234, 255));
+                tmpR.set(sx - (3f + cyc * 9f), sy - (1.4f + cyc * 3.2f), sx + (3f + cyc * 9f), sy + (1.4f + cyc * 3.2f));
+                c.drawOval(tmpR, p);
+            }
+        } else {
+            p.setStyle(Paint.Style.FILL);
+            for (Mote m : motes) {
+                int a = (int) ((0.20f + 0.22f * (0.5f + 0.5f * (float) Math.sin(time * 2.2f + m.phase))) * 255f);
+                p.setColor(Color.argb(a, 255, 248, 206));
+                c.drawCircle(m.x, m.y, m.r, p);
+            }
         }
     }
 

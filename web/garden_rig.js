@@ -28,7 +28,7 @@ window.GardenRig = (() => {
       this.manifest = await resp.json();
       const [sheet, lawn] = await Promise.all([
         this._loadImg(this.basePath + this.manifest.atlas + "?v=3.0"),
-        this._loadImg(this.basePath + "garden_lawn.png?v=3.0"),
+        this._loadImg(this.basePath + "garden_lawn.png?v=4.0"),
       ]);
       this.sheet = sheet;
       this.lawn = lawn;
