@@ -9,6 +9,7 @@
   <link rel="icon" href="assets/icon_192.png" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="ring.css" />
+  <link rel="stylesheet" href="bakery.css" />
 </head>
 <body>
   <div id="bg-dust"></div>
@@ -20,7 +21,7 @@
         <img class="brand-emblem" src="assets/icon_192.png" alt="星图游廊" />
         <div>
           <h1>星图游廊</h1>
-          <small>原生安卓 v2.2.1 · 深空奇幻预览</small>
+          <small>原生安卓 v2.6.0 · 深空与治愈双艺预览</small>
         </div>
       </div>
       <div class="header-actions">
@@ -30,6 +31,18 @@
     </header>
 
     <div class="notice-bar">最终交付为原生 Android APK（零 WebView），此处提供 1:1 规则、美术与特效网页预览。</div>
+
+    <div class="hero-card hero-bakery" id="open-bakery">
+      <div class="hero-left">
+        <span class="tag-pill bakery-pill">竖屏 · 2.5D 治愈经营 × 合成</span>
+        <h2>梦想甜品屋</h2>
+        <p>单手大格 7×7 合成 · 顶部 3D 实景一键展开巡店<br/>20 位活人角色 · 实体保鲜冷柜 · 开罗相性与研发</p>
+        <button class="cta-btn">开业迎客 ▸</button>
+      </div>
+      <div class="hero-fan bakery-fan" aria-hidden="true">
+        <img class="hero-emblem bakery-emblem" src="assets/emblem_bakery.png" alt="梦想甜品屋" />
+      </div>
+    </div>
 
     <div class="hero-card" id="open-card">
       <div class="hero-left">
@@ -150,6 +163,88 @@
     </div>
   </section>
 
+  <!-- 梦想甜品屋（手机竖屏单手旗舰：顶部 16:9 2.5D 实景支持一键展开巡店 + 中部满宽大格 7×7 合成盘 + 底部冷柜/回收桶/拇指功能栏） -->
+  <section id="view-bakery" class="view" hidden>
+    <div class="bk-phone-shell" id="bk-phone-shell">
+      <header class="bk-topbar">
+        <button class="bk-btn bk-btn-back" data-back>‹</button>
+        <div class="bk-stat-strip">
+          <span class="bk-pill" id="bk-day-pill">D1 ☀</span>
+          <span class="bk-pill gold" id="bk-coin-pill">💰120</span>
+          <span class="bk-pill" id="bk-rep-pill">★10</span>
+          <span class="bk-pill energy" id="bk-energy-pill">⚡100</span>
+        </div>
+        <button class="bk-btn primary" id="bk-btn-tour">🔍巡店</button>
+      </header>
+
+      <!-- 上区：16:9 2.5D 立体实景甜品屋（常态 27% 屏高，一键展开 68% 全景巡店） -->
+      <div class="bk-stage-wrap" id="bk-stage-wrap">
+        <canvas id="bk-scene-canvas"></canvas>
+        <div class="bk-scene-hud-top">
+          <span class="bk-scene-tag" id="bk-stage-badge">🏠 奶油法式 · 阶段1/4</span>
+          <span class="bk-scene-tag" id="bk-syn-badge">✨ 相性 1/18</span>
+          <span class="bk-scene-tag weather" id="bk-weather-pill">☀ 暖阳晨光</span>
+        </div>
+        <div class="bk-scene-hud-bottom">
+          <span class="bk-scene-hint" id="bk-scene-hint">拖拽巡店 · 点小费罐收金币</span>
+          <button class="bk-tour-chip" id="bk-tour-chip">⤢ 展开巡店</button>
+        </div>
+        <div class="bk-toast" id="bk-toast"></div>
+      </div>
+
+      <!-- 合成主工作区（展开巡店时自动折叠让出全景视野） -->
+      <div class="bk-play-body" id="bk-play-body">
+        <!-- 紧凑 3 列订单横条 -->
+        <div class="bk-orders" id="bk-orders"></div>
+
+        <!-- 极简动态选中操作条（仅选中物品或有提示时占 24px） -->
+        <div class="bk-sel-bar" id="bk-sel-bar">
+          <span>点设备出料 · 同级二合一 · 拖入冷柜 · 长按锁</span>
+        </div>
+
+        <!-- 满宽大格子 7×7 合成盘（390px 屏每格 >52px，拇指零误触） -->
+        <div class="bk-board-wrap">
+          <canvas id="bk-board-canvas" width="560" height="560"></canvas>
+          <button class="bk-overflow-pill" id="bk-overflow-btn" hidden>🫧 溢出暂存</button>
+        </div>
+
+        <!-- 实体保鲜冷柜抽屉槽 + 脚踏回收桶(5秒撤销) -->
+        <div class="bk-dock">
+          <div class="bk-fridge-dock" id="bk-fridge-dock">
+            <canvas class="bk-fridge-icon" id="bk-fridge-icon"></canvas>
+            <div class="bk-fridge-slots" id="bk-fridge-slots"></div>
+            <span class="bk-fridge-cap" id="bk-fridge-cap">0/6</span>
+          </div>
+          <div class="bk-trash-dock" id="bk-trash-dock">
+            <canvas id="bk-trash-canvas"></canvas>
+            <span class="bk-trash-label">回收5s</span>
+            <div class="bk-undo-badge" id="bk-undo-badge" hidden>↩撤销</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部拇指功能导航栏（单手轻松点按全部深度系统） -->
+      <nav class="bk-bottom-nav">
+        <button class="bk-nav-btn mint" id="bk-btn-tea"><span>🍵</span><small>早茶</small></button>
+        <button class="bk-nav-btn primary" id="bk-btn-nextday"><span>🌙</span><small>次日</small></button>
+        <button class="bk-nav-btn" id="bk-btn-decor"><span>🏡</span><small>装修</small></button>
+        <button class="bk-nav-btn" id="bk-btn-rd"><span>🧪</span><small>研发</small></button>
+        <button class="bk-nav-btn" id="bk-btn-contest"><span>🏆</span><small>大赛</small></button>
+        <button class="bk-nav-btn" id="bk-btn-album"><span>📚</span><small>图鉴</small></button>
+      </nav>
+    </div>
+
+    <div class="bk-drawer-backdrop" id="bk-drawer-backdrop" hidden>
+      <div class="bk-drawer">
+        <div class="bk-drawer-head">
+          <h3 id="bk-drawer-title">梦想甜品屋</h3>
+          <button class="bk-btn" id="bk-drawer-close">✕ 关闭</button>
+        </div>
+        <div class="bk-drawer-body" id="bk-drawer-body"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- 通用弹窗 -->
   <dialog id="modal">
     <div class="modal-seal" id="modal-seal" hidden>鉴</div>
@@ -171,6 +266,10 @@
   <script src="gate_run.js"></script>
   <script src="brain.js"></script>
   <script src="ring.js"></script>
+  <script src="bakery_data.js"></script>
+  <script src="bakery_engine.js"></script>
+  <script src="bakery_scene.js"></script>
+  <script src="bakery_game.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

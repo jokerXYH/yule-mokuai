@@ -17,3 +17,4 @@ keystore.properties
 dist/
 __pycache__/
 *.pyc
+art/bakery_parts/

@@ -31,6 +31,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
 
     private final BitmapShader paperShader;
     private final Bitmap emblemCard;
+    private final Bitmap emblemBakery;
     private final Bitmap emblemGems;
     private final Bitmap emblemColor, emblemRing, emblemGate;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,6 +39,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final Paint paperPaint = new Paint();
 
     private final RectF runnerRect = new RectF(), ringRect = new RectF();
+    private final RectF bakeryRect = new RectF();
     private final RectF cardRect = new RectF();
     private final RectF gemsRect = new RectF();
     private final RectF colorRect = new RectF();
@@ -54,8 +56,8 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final float[] dustS = new float[20];
     private final float[] dustV = new float[20];
 
-    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about,7=runner,8=ring
-    private final float[] pressAnim = new float[9];
+    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about,7=runner,8=ring,9=bakery
+    private final float[] pressAnim = new float[10];
     private boolean showAbout = false;
     private boolean updateAvailable = false;
     private String latestVersion = "";
@@ -73,6 +75,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         paperShader = UiUtil.loadPattern(ctx, R.drawable.tex_xuan_paper);
         paperPaint.setShader(paperShader);
         emblemCard = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_card);
+        emblemBakery = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_bakery);
         emblemRing = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_ring);
         emblemGate = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gate);
         emblemGems = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gems);
@@ -126,13 +129,17 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         btnHaptic.set(btnUpdate.left - gap - iconSz, headerTop, btnUpdate.left - gap, headerTop + iconSz);
         btnSound.set(btnHaptic.left - gap - iconSz, headerTop, btnHaptic.left - gap, headerTop + iconSz);
 
-        float contentTop = headerTop + iconSz + 20f * dp;
-        float availH = h - contentTop - Math.max(bottomInset, 14f * dp) - 144f * dp;
-        float heroH = Math.min(availH * 0.48f, Math.max(196f * dp, w * 0.60f));
-        cardRect.set(pad, contentTop, w - pad, contentTop + heroH);
+        float contentTop = headerTop + iconSz + 16f * dp;
+        float availH = h - contentTop - Math.max(bottomInset, 14f * dp) - 134f * dp;
+        float bakeryH = Math.min(availH * 0.25f, Math.max(106f * dp, w * 0.30f));
+        bakeryRect.set(pad, contentTop, w - pad, contentTop + bakeryH);
 
-        float rowTop = cardRect.bottom + 15f * dp;
-        float subH = Math.min(availH - heroH - 15f * dp, Math.max(198f * dp, w * 0.56f));
+        float cardTop = bakeryRect.bottom + 12f * dp;
+        float heroH = Math.min((availH - bakeryH - 12f * dp) * 0.48f, Math.max(154f * dp, w * 0.45f));
+        cardRect.set(pad, cardTop, w - pad, cardTop + heroH);
+
+        float rowTop = cardRect.bottom + 12f * dp;
+        float subH = Math.min(availH - bakeryH - heroH - 24f * dp, Math.max(166f * dp, w * 0.46f));
         float halfW = (w - pad * 2f - 14f * dp) / 2f;
         gemsRect.set(pad, rowTop, pad + halfW, rowTop + subH);
         colorRect.set(gemsRect.right + 14f * dp, rowTop, w - pad, rowTop + subH);
@@ -234,7 +241,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         p.setTextSize(10.5f * dp);
         String subVer = updateAvailable && !latestVersion.isEmpty()
             ? "v" + BuildConfig.VERSION_NAME + " · 有新版 v" + latestVersion
-            : "星图五艺 · v" + BuildConfig.VERSION_NAME;
+            : "星图六艺 · v" + BuildConfig.VERSION_NAME;
         c.drawText(subVer, 61f * dp, headerMid + 16f * dp, p);
 
         drawIconBtn(c, btnSound, prefs.isSoundOn() ? "音" : "静", prefs.isSoundOn() ? UiUtil.PAPER_CARD : UiUtil.PAPER_WARM, pressAnim[3], dp, false);
@@ -242,7 +249,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         drawIconBtn(c, btnUpdate, "更", updateAvailable ? UiUtil.OCHRE_LIGHT : UiUtil.PAPER_CARD, pressAnim[5], dp, updateAvailable);
         drawIconBtn(c, btnAbout, "记", UiUtil.PAPER_CARD, pressAnim[6], dp, false);
 
-        // 主推大卡：横屏四人策略卡牌
+        // 竖屏单手旗舰：梦想甜品屋（2.5D 治愈经营 × 备料合成）
+        drawSmallGame(c, bakeryRect, emblemBakery, "梦想甜品屋", "单手竖屏 · 实景经营 × 合成",
+            "竖屏 · 展开巡店 & 开罗相性",
+            0xFFF7E5CE, 0xFFEBD0B0, 0xFF7C431C, pressAnim[9], dp, 1.4f);
+        // 双横屏旗舰二：横屏四人策略卡牌
         drawHeroCard(c, cardRect, pressAnim[0], Math.min(dp, cardRect.height()/210f));
         // 副卡左：双模式琉璃消消
         drawGemsCard(c, gemsRect, pressAnim[1], Math.min(dp, gemsRect.height()/208f));
@@ -283,12 +294,12 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             p.setColor(UiUtil.INK_SOFT);
             p.setTextSize(12.5f * dp);
             String[] lines = {
+                "• 梦想甜品屋：2.5D 微缩甜品屋竖屏经营 × 7×7 备料合成",
                 "• 星海四舰：横屏四人身份战舰卡牌，万局平衡调优",
                 "• 琉璃消消：闯关 / 真·无尽 / 1分钟竞速与每日挑战榜",
                 "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
                 "• 星环棋：双难度对弈　·　跃门突击：兵团射门爽游",
-                "• 自动更新：进入游戏自动检测推荐，覆盖保留战绩",
-                "无广告 · 无账号 · 战绩与榜单保存在本机"
+                "• 自动更新：进入游戏自动检测推荐，覆盖保留战绩"
             };
             float ly = modalRect.top + 78f * dp;
             for (String ln : lines) {
@@ -536,6 +547,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private int hitTest(float x, float y) {
+        if (bakeryRect.contains(x, y)) return 9;
         if (ringRect.contains(x, y)) return 8;
         if (runnerRect.contains(x, y)) return 7;
         if (cardRect.contains(x, y)) return 0;
@@ -589,7 +601,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private void handleClick(int id) {
-        if (id == 0) {
+        if (id == 9) {
+            audio.stamp();
+            haptics.heavy();
+            onLaunch.open("bakery");
+        } else if (id == 0) {
             audio.stamp();
             haptics.heavy();
             onLaunch.open("card");

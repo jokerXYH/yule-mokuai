@@ -26,7 +26,9 @@ public class LobbyActivity extends AppCompatActivity {
                 return;
             }
             Intent intent;
-            if ("card".equals(target)) {
+            if ("bakery".equals(target)) {
+                intent = new Intent(this, BakeryActivity.class);
+            } else if ("card".equals(target)) {
                 intent = new Intent(this, CardGameActivity.class);
             } else if ("ring".equals(target)) {
                 intent = new Intent(this, RingActivity.class);

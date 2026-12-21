@@ -1,0 +1,707 @@
+/* 《梦想甜品屋》手机竖屏单手旗舰布局（真机 390×844 满宽大格 >52px · 电脑端居中呈现手机画框） */
+#view-bakery {
+  position: fixed;
+  inset: 0;
+  max-width: none !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 40;
+  background: radial-gradient(circle at 50% 25%, #efe3d2 0%, #dfd0bc 100%);
+  color: #4c3222;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#view-bakery[hidden] {
+  display: none !important;
+}
+
+.bk-phone-shell {
+  width: min(100vw, 430px);
+  height: 100%;
+  max-height: 920px;
+  display: flex;
+  flex-direction: column;
+  background: #f8efe2;
+  box-shadow: 0 12px 44px rgba(72, 44, 22, 0.24);
+  overflow: hidden;
+  position: relative;
+}
+
+@media (min-width: 500px) {
+  .bk-phone-shell {
+    height: min(96dvh, 880px);
+    border-radius: 24px;
+    border: 2px solid #d9bf9d;
+  }
+}
+
+/* 1. 顶部精简状态栏（42px） */
+.bk-topbar {
+  height: 42px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(180deg, #fffaf2 0%, #f5e6d2 100%);
+  border-bottom: 1.5px solid #dec6a8;
+  flex-shrink: 0;
+}
+
+.bk-btn {
+  border: 1.5px solid #d5b48c;
+  background: linear-gradient(180deg, #fffdf9 0%, #f4e3cc 100%);
+  color: #5a3822;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bk-btn:active {
+  transform: scale(0.95);
+}
+
+.bk-btn-back {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.bk-btn.primary {
+  background: linear-gradient(180deg, #f5b962 0%, #df9439 100%);
+  border-color: #c27824;
+  color: #fffdf8;
+}
+
+.bk-btn.mint {
+  background: linear-gradient(180deg, #8ed0b5 0%, #65b293 100%);
+  border-color: #4f9478;
+  color: #fff;
+}
+
+.bk-btn.pink {
+  background: linear-gradient(180deg, #f59bb0 0%, #df758f 100%);
+  border-color: #c45c76;
+  color: #fff;
+}
+
+.bk-stat-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.bk-pill {
+  background: #fff9ef;
+  border: 1.2px solid #e1c8a9;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #583823;
+  white-space: nowrap;
+}
+
+.bk-pill.gold { background: #fff5dc; border-color: #e2b85f; color: #8c560d; }
+.bk-pill.energy { background: #eef9f2; border-color: #93cfa9; color: #246644; }
+
+/* 2. 上区：16:9 2.5D 立体实景甜品屋（常态 ~26% 屏高，展开巡店时占满主视窗！） */
+.bk-stage-wrap {
+  height: clamp(168px, 24.5dvh, 218px);
+  position: relative;
+  background: #f4ece0;
+  border-bottom: 2px solid #dec5a5;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bk-phone-shell.tour-expanded .bk-stage-wrap {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.bk-phone-shell.tour-expanded .bk-play-body {
+  display: none;
+}
+
+#bk-scene-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+#bk-scene-canvas:active {
+  cursor: grabbing;
+}
+
+.bk-scene-hud-top {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.bk-scene-tag {
+  background: rgba(255, 250, 242, 0.88);
+  border: 1px solid #dec29e;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #633f27;
+}
+
+.bk-scene-tag.weather {
+  background: rgba(248, 241, 255, 0.90);
+  border-color: #cfb9e6;
+  color: #5c3f84;
+  margin-left: auto;
+}
+
+.bk-scene-hud-bottom {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.bk-scene-hint {
+  background: rgba(255, 250, 242, 0.86);
+  border: 1px solid #dec29e;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #70492e;
+}
+
+.bk-tour-chip {
+  pointer-events: auto;
+  border: 1.5px solid #c9862d;
+  background: rgba(255, 244, 222, 0.95);
+  color: #7b4412;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(96, 56, 20, 0.16);
+}
+
+.bk-toast {
+  position: absolute;
+  left: 50%;
+  top: 32px;
+  transform: translateX(-50%);
+  background: rgba(84, 52, 34, 0.92);
+  color: #fff8ee;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  max-width: 92%;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  z-index: 25;
+}
+
+.bk-toast.show {
+  opacity: 1;
+}
+
+/* 3. 中部合成工作区（订单横条 + 极简提示 + 满宽大格 7×7 合成盘 + 冷柜回收底栏） */
+.bk-play-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 6px 4px;
+  gap: 4px;
+  background: linear-gradient(180deg, #faf1e4 0%, #f1e1cb 100%);
+  overflow: hidden;
+}
+
+/* 紧凑 3 列顾客订单横条 */
+.bk-orders {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bk-order-card {
+  flex: 1 0 112px;
+  background: #fffcf7;
+  border: 1.5px solid #e1c8a9;
+  border-radius: 10px;
+  padding: 4px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bk-order-card.ready {
+  border-color: #e4a336;
+  background: linear-gradient(180deg, #fffdf4 0%, #fff1cb 100%);
+  box-shadow: 0 0 0 1.5px rgba(235, 174, 58, 0.35);
+}
+
+.bk-order-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bk-order-item-canvas {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  background: #f9efe1;
+  border-radius: 8px;
+  border: 1px solid #ebd7be;
+}
+
+.bk-order-meta {
+  font-size: 10px;
+  line-height: 1.25;
+  color: #7c563a;
+  flex: 1;
+  min-width: 0;
+}
+
+.bk-order-meta b {
+  font-size: 10.5px;
+  color: #4f2f1a;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-deliver-btn {
+  width: 100%;
+  padding: 3px 0;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 7px;
+  border: 1px solid #d5b68f;
+  background: #f3e4cf;
+  color: #8b684d;
+  cursor: default;
+}
+
+.bk-order-card.ready .bk-deliver-btn {
+  background: linear-gradient(180deg, #f3b549 0%, #d88b26 100%);
+  border-color: #b76f18;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* 极简选中信息条 */
+.bk-sel-bar {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff8ec;
+  border: 1px solid #e2c7a5;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  color: #644028;
+  flex-shrink: 0;
+}
+
+/* 满宽大格子 7×7 合成盘（最大化手机宽度！） */
+.bk-board-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+#bk-board-canvas {
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(108, 70, 36, 0.13);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.bk-overflow-pill {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  background: linear-gradient(180deg, #8ec9f0 0%, #5da5db 100%);
+  color: #fff;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 冷柜 + 5秒回收桶底栏（56px） */
+.bk-dock {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.bk-fridge-dock {
+  flex: 1;
+  min-width: 0;
+  background: linear-gradient(180deg, #eef8fc 0%, #d9eef7 100%);
+  border: 1.8px solid #9ec7da;
+  border-radius: 12px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  overflow: hidden;
+}
+
+.bk-fridge-dock.drag-hover {
+  border-color: #3f98c7;
+  box-shadow: 0 0 0 2.5px rgba(90, 180, 224, 0.4);
+}
+
+.bk-fridge-icon {
+  width: 42px;
+  height: 46px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.bk-fridge-slots {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  align-items: center;
+  padding: 6px 0 1px;
+  scrollbar-width: none;
+}
+
+.bk-fridge-slot {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.2px solid rgba(132, 188, 214, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bk-fridge-slot.empty {
+  border-style: dashed;
+  color: #79a7be;
+  font-size: 14px;
+}
+
+.bk-fridge-slot canvas {
+  width: 31px;
+  height: 31px;
+}
+
+.bk-fridge-cap {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #3a7591;
+}
+
+.bk-trash-dock {
+  width: 68px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #eff8f3 0%, #d8ede2 100%);
+  border: 1.8px solid #93c4ae;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.bk-trash-dock.drag-hover {
+  border-color: #e06d58;
+  background: #fbd8d1;
+  transform: scale(1.04);
+}
+
+.bk-trash-dock canvas {
+  width: 34px;
+  height: 34px;
+}
+
+.bk-trash-label {
+  font-size: 9px;
+  font-weight: 800;
+  color: #3f6d57;
+  line-height: 1;
+}
+
+.bk-undo-badge {
+  position: absolute;
+  inset: 2px;
+  background: rgba(255, 249, 236, 0.96);
+  border: 1.8px solid #e08d38;
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: #b45d14;
+  cursor: pointer;
+  z-index: 4;
+}
+
+/* 4. 底部拇指功能导航栏（48px，所有深度入口单手触手可及） */
+.bk-bottom-nav {
+  height: 48px;
+  flex-shrink: 0;
+  padding: 4px 6px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  background: linear-gradient(180deg, #f6e7d3 0%, #ecd6b8 100%);
+  border-top: 1.5px solid #d9bc97;
+}
+
+.bk-nav-btn {
+  border: 1.3px solid #d4b186;
+  background: linear-gradient(180deg, #fffdf9 0%, #f5e5cf 100%);
+  color: #593722;
+  border-radius: 10px;
+  padding: 2px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  cursor: pointer;
+}
+
+.bk-nav-btn span { font-size: 14px; }
+.bk-nav-btn small { font-size: 10px; font-weight: 700; }
+
+.bk-nav-btn.mint {
+  background: linear-gradient(180deg, #8ed0b5 0%, #65b293 100%);
+  border-color: #4f9478;
+  color: #fff;
+}
+
+.bk-nav-btn.primary {
+  background: linear-gradient(180deg, #f5b962 0%, #df9439 100%);
+  border-color: #c27824;
+  color: #fff;
+}
+
+.bk-nav-btn.pulse {
+  animation: bkPulse 1.4s infinite ease-in-out;
+}
+
+@keyframes bkPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(235, 165, 58, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(235, 165, 58, 0); }
+}
+
+/* 弹层抽屉（贴合竖屏手机宽幅） */
+.bk-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(54, 34, 20, 0.45);
+  backdrop-filter: blur(3px);
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.bk-drawer-backdrop[hidden] {
+  display: none !important;
+}
+
+.bk-drawer {
+  width: min(100vw, 430px);
+  max-height: 82dvh;
+  background: #fffaf2;
+  border-top: 2.5px solid #d9bc96;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 36px rgba(48, 28, 14, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bk-drawer-head {
+  padding: 11px 14px;
+  background: linear-gradient(180deg, #fff6e8 0%, #f5e4cb 100%);
+  border-bottom: 1.5px solid #e0c6a4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bk-drawer-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  color: #4f2f1a;
+}
+
+.bk-drawer-body {
+  padding: 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.bk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.bk-card {
+  background: #fffdf9;
+  border: 1.5px solid #e4ccb0;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bk-card.owned { border-color: #8ec5a3; background: #f6fcf8; }
+.bk-card.active-syn { border-color: #e4a83b; background: #fffaf0; }
+
+.bk-card-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bk-card-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #f7ecdd;
+  flex-shrink: 0;
+}
+
+.bk-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.bk-tab {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #dcc09d;
+  background: #fff8ee;
+  color: #6b472d;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bk-tab.active {
+  background: #df963b;
+  border-color: #bd7620;
+  color: #fff;
+}
+
+.bk-rd-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bk-score-bar {
+  height: 9px;
+  background: #efe2cf;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.bk-score-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f3a94b, #e26d7c);
+  border-radius: 999px;
+}
+
+.bk-judge-lights {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.bk-judge-box {
+  background: #fff5df;
+  border: 2px solid #e2b14a;
+  border-radius: 12px;
+  padding: 8px 10px;
+  text-align: center;
+  flex: 1;
+}
+
+.bk-judge-box b {
+  display: block;
+  font-size: 22px;
+  color: #c77214;
+}

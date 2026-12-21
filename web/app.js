@@ -8,6 +8,7 @@ window.AppNav = (() => {
     color: document.getElementById("view-color"),
     runner: document.getElementById("view-runner"),
     card: document.getElementById("view-card"),
+    bakery: document.getElementById("view-bakery"),
   };
   let cur = "lobby";
 
@@ -44,6 +45,7 @@ window.AppNav = (() => {
     if (cur === "color") ColorBlocksModule.stop();
     if (cur === "runner") GateRun.stop();
     if (cur === "card") CardGameModule.stop?.();
+    if (cur === "bakery") BakeryModule.stop?.();
     Object.values(views).forEach((el) => { el.hidden = true; });
     views[target].hidden = false;
     cur = target;
@@ -54,11 +56,13 @@ window.AppNav = (() => {
     if (target === "color") ColorBlocksModule.start();
     if (target === "runner") GateRun.start();
     if (target === "card") CardGameModule.start?.();
+    if (target === "bakery") BakeryModule.start?.();
   }
 
   document.addEventListener("pointerdown", () => GameAudio.unlock(), { once: true });
   document.getElementById("open-ring").onclick = () => { GameAudio.select(); show("ring"); };
   document.getElementById("open-runner").onclick = () => show("runner");
+  document.getElementById("open-bakery").onclick = () => { GameAudio.stamp(); show("bakery"); };
   document.getElementById("open-card").onclick = () => { GameAudio.stamp(); show("card"); };
   document.getElementById("open-gems").onclick = () => { GameAudio.select(); show("gems"); };
   document.getElementById("open-color").onclick = () => { GameAudio.select(); show("color"); };
@@ -90,5 +94,6 @@ window.AppNav = (() => {
 
   if (location.hash === "#ring") queueMicrotask(() => show("ring"));
   if (location.hash === "#runner") show("runner");
+  if (location.hash === "#bakery") queueMicrotask(() => show("bakery"));
   return { home: () => show("lobby"), show, openModal, refreshStats };
 })();

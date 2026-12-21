@@ -117,6 +117,19 @@ button:active { transform: translateY(2px); }
 }
 .hero-card:hover { transform: translateY(-2px); }
 .hero-card:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.hero-card.hero-bakery {
+  margin-bottom: 14px;
+  background: radial-gradient(circle at 86% 24%, #fce4c8 0%, #f3d2b0 55%, #e6b88e 100%);
+  color: #4f2f1c;
+}
+.hero-card.hero-bakery p { color: #6e452a; }
+.bakery-pill { background: #d96b7c !important; }
+.bakery-emblem {
+  width: 118px !important;
+  height: 118px !important;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(74, 40, 18, 0.25));
+}
 
 .tag-pill {
   display: inline-block;

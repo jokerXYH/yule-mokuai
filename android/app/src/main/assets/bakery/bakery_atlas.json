@@ -1,0 +1,1022 @@
+{
+  "version": 1,
+  "atlases": {
+    "bakery_atlas_items.png": {
+      "w": 1536,
+      "h": 960
+    },
+    "bakery_atlas_props.png": {
+      "w": 1536,
+      "h": 1280
+    },
+    "bakery_atlas_chars.png": {
+      "w": 1152,
+      "h": 1152
+    }
+  },
+  "frames": {
+    "bake_1": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_2": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 192,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_3": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 384,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_4": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 576,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_5": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 768,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_6": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 960,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_7": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1152,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "bake_8": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1344,
+      "y": 0,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_1": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 0,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_2": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 192,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_3": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 384,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_4": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 576,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_5": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 768,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_6": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 960,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_7": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1152,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "coffee_8": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1344,
+      "y": 192,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_1": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 0,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_2": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 192,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_3": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 384,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_4": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 576,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_5": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 768,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_6": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 960,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_7": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1152,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "fruit_8": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1344,
+      "y": 384,
+      "w": 192,
+      "h": 192
+    },
+    "gift_1": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 0,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_2": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 192,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_3": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 384,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_4": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 576,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_5": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 768,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_6": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 960,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_7": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1152,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "gift_8": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 1344,
+      "y": 576,
+      "w": 192,
+      "h": 192
+    },
+    "prop_plate_half": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 0,
+      "y": 768,
+      "w": 192,
+      "h": 192
+    },
+    "prop_plate_empty": {
+      "atlas": "bakery_atlas_items.png",
+      "x": 192,
+      "y": 768,
+      "w": 192,
+      "h": 192
+    },
+    "prop_crate_box": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 0,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_mystery_box": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 256,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_wind_chime": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 512,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_welcome_mat": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 768,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_tip_jar": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1024,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_pendant_lamp": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1280,
+      "y": 0,
+      "w": 256,
+      "h": 256
+    },
+    "prop_flower_box": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 0,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "prop_tea_platter": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 256,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "mach_oven": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 512,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "mach_coffee": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 768,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "mach_fruit": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1024,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "mach_gift": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1280,
+      "y": 256,
+      "w": 256,
+      "h": 256
+    },
+    "prop_fridge": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 0,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_trash_closed": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 256,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_trash_open": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 512,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_rd_table": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 768,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_trophy_wall": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1024,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_display_case": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1280,
+      "y": 512,
+      "w": 256,
+      "h": 256
+    },
+    "prop_cashier": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 0,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_booth_table": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 256,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_bookshelf": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 512,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_parasol_table": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 768,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_chalkboard": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1024,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_cardboard_box": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 1280,
+      "y": 768,
+      "w": 256,
+      "h": 256
+    },
+    "prop_shiba": {
+      "atlas": "bakery_atlas_props.png",
+      "x": 0,
+      "y": 1024,
+      "w": 256,
+      "h": 256
+    },
+    "face_normal": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "face_blink": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "face_happy": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "face_starry": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "face_yawn": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "char_mgr_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "char_mgr_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_notepad": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 0,
+      "w": 144,
+      "h": 144
+    },
+    "char_baker_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_baker_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_rolling_pin": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_barista_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_barista_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_milk_pitcher": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_waiter_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_waiter_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 144,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_wood_tray": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_advisor_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_advisor_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_recipe_book": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_painter_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_painter_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_brush": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_coder_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 288,
+      "w": 144,
+      "h": 144
+    },
+    "char_coder_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_phone": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_grandpa_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_grandpa_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_cane": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_student_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_student_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_florist_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 432,
+      "w": 144,
+      "h": 144
+    },
+    "char_florist_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_flower_basket": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_kid_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_kid_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_lollipop": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_photo_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_photo_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_camera": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 576,
+      "w": 144,
+      "h": 144
+    },
+    "char_dancer_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_dancer_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_silk_scarf": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_courier_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_courier_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_parcel": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_bookman_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_bookman_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 720,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_hardcover_book": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_twins_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_twins_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_twin_doll": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_nurse_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_nurse_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_cup": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_critic_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 864,
+      "w": 144,
+      "h": 144
+    },
+    "char_critic_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 0,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_star_book": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 144,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_blogger_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 288,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_blogger_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 432,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_selfie_ring": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 576,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_granny_body": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 720,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_granny_head": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 864,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    },
+    "char_prop_candy_tin": {
+      "atlas": "bakery_atlas_chars.png",
+      "x": 1008,
+      "y": 1008,
+      "w": 144,
+      "h": 144
+    }
+  },
+  "characters": [
+    {
+      "id": "mgr",
+      "name": "店长",
+      "role": "staff",
+      "prop": "notepad",
+      "small": false
+    },
+    {
+      "id": "baker",
+      "name": "阿朗",
+      "role": "staff",
+      "prop": "rolling_pin",
+      "small": false
+    },
+    {
+      "id": "barista",
+      "name": "柚子",
+      "role": "staff",
+      "prop": "milk_pitcher",
+      "small": false
+    },
+    {
+      "id": "waiter",
+      "name": "桃桃",
+      "role": "staff",
+      "prop": "wood_tray",
+      "small": false
+    },
+    {
+      "id": "advisor",
+      "name": "沈老师",
+      "role": "staff",
+      "prop": "recipe_book",
+      "small": false
+    },
+    {
+      "id": "painter",
+      "name": "林小画",
+      "role": "regular",
+      "prop": "brush",
+      "small": false
+    },
+    {
+      "id": "coder",
+      "name": "陈默",
+      "role": "regular",
+      "prop": "phone",
+      "small": false
+    },
+    {
+      "id": "grandpa",
+      "name": "周大爷",
+      "role": "regular",
+      "prop": "cane",
+      "small": false
+    },
+    {
+      "id": "student",
+      "name": "苏糖",
+      "role": "regular",
+      "prop": "phone",
+      "small": false
+    },
+    {
+      "id": "florist",
+      "name": "花店顾姐",
+      "role": "regular",
+      "prop": "flower_basket",
+      "small": false
+    },
+    {
+      "id": "kid",
+      "name": "乐乐",
+      "role": "regular",
+      "prop": "lollipop",
+      "small": true
+    },
+    {
+      "id": "photo",
+      "name": "陆远",
+      "role": "regular",
+      "prop": "camera",
+      "small": false
+    },
+    {
+      "id": "dancer",
+      "name": "白阿姨",
+      "role": "regular",
+      "prop": "silk_scarf",
+      "small": false
+    },
+    {
+      "id": "courier",
+      "name": "阿飞",
+      "role": "regular",
+      "prop": "parcel",
+      "small": false
+    },
+    {
+      "id": "bookman",
+      "name": "老秦",
+      "role": "regular",
+      "prop": "hardcover_book",
+      "small": false
+    },
+    {
+      "id": "twins",
+      "name": "小满与小圆",
+      "role": "regular",
+      "prop": "twin_doll",
+      "small": true
+    },
+    {
+      "id": "nurse",
+      "name": "小敏",
+      "role": "regular",
+      "prop": "cup",
+      "small": false
+    },
+    {
+      "id": "critic",
+      "name": "莫先生",
+      "role": "vip",
+      "prop": "star_book",
+      "small": false
+    },
+    {
+      "id": "blogger",
+      "name": "橘子酱",
+      "role": "vip",
+      "prop": "selfie_ring",
+      "small": false
+    },
+    {
+      "id": "granny",
+      "name": "糖果奶奶",
+      "role": "vip",
+      "prop": "candy_tin",
+      "small": false
+    }
+  ]
+}
