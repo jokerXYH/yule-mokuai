@@ -1,8 +1,9 @@
-// 《梦想甜品屋》横屏全功能交互主控（7×7 合成盘、冷柜透视抽屉、5秒撤销回收桶、18组相性装修、创意研发、7日大赛、全图鉴与二周目）
+// 《梦想甜品屋》宣纸手作竖屏交互主控（零 Emoji · 5 步实操新手教程 · 与 Android BakeryView.java 1:1 严格同构）
 window.BakeryModule = (() => {
   const Data = window.BakeryData;
   const EngineCls = window.BakeryEngine;
   const SceneNS = window.BakeryScene;
+  const TUT_STORAGE_KEY = "ym_bakery_tut_done_v1";
 
   let engine = null;
   let atlas = null;
@@ -11,7 +12,7 @@ window.BakeryModule = (() => {
   let lastTs = 0;
   let running = false;
 
-  // 7x7 合成盘交互状态（支持拖拽与点击双操作 + 长按锁定）
+  // 7x7 合成盘与交互状态
   let boardCanvas = null;
   let boardCtx = null;
   let selectedCell = -1;
@@ -21,11 +22,46 @@ window.BakeryModule = (() => {
   let longPressTimer = 0;
   let hoverTrash = false;
   let hoverFridge = false;
-  let boardFx = []; // 合成星光、开箱碎片、出料弹跳动画
+  let boardFx = [];
   let coldMistFx = 0;
   let toastTimer = 0;
-
   let tourExpanded = false;
+
+  // 5 步实操新手教程（-1=未开启/已完成，0..4=当前步骤）
+  let tutStep = -1;
+  const TUT_STEPS = [
+    {
+      title: "轻点石窑烤箱出料",
+      desc: "轻点高亮的「石窑烘焙烤箱」，取出第一份烘焙原料。每次出料消耗 1 点精力，交付订单会自动返还精力。",
+      hint: "请轻点左上角烤箱",
+      waitAction: "spawn",
+    },
+    {
+      title: "二合一合成升级",
+      desc: "把盘面上两件相同的食材拖到一起，或依次轻点它们，即可二合一升级。在封箱旁合成还能震开惊喜礼盒。",
+      hint: "请完成一次二合一合成",
+      waitAction: "merge",
+    },
+    {
+      title: "飞餐上桌赚金币",
+      desc: "备齐顾客所需甜品后，点亮起的「上餐」按钮。甜品会飞到上方实景餐桌，客人品尝后付款、涨好感并返还精力。",
+      hint: "请轻点高亮订单的「上餐」",
+      waitAction: "deliver",
+    },
+    {
+      title: "保鲜冷柜与 5 秒撤回",
+      desc: "暂时用不到的高阶成品可拖入底部冷柜保鲜；误丢进回收桶的物品 5 秒内可点「撤回」无损找回，长按棋子还能上锁。",
+      hint: "了解后继续下一步",
+      waitAction: "next",
+    },
+    {
+      title: "巡店收小费与开罗相性",
+      desc: "点「巡店」可放大赏店并点击小费罐收金币；底栏可购置家具激活 18 组相性加成、研发招牌甜品并参加每 7 日城市大赛。",
+      hint: "随时可在「图鉴」里重看教程",
+      waitAction: "finish",
+    },
+  ];
+
   let dom = {};
 
   function toast(msg) {
@@ -58,10 +94,9 @@ window.BakeryModule = (() => {
       boardCanvas: document.getElementById("bk-board-canvas"),
       dayPill: document.getElementById("bk-day-pill"),
       weatherPill: document.getElementById("bk-weather-pill"),
-      coinPill: document.getElementById("bk-coin-pill"),
-      repPill: document.getElementById("bk-rep-pill"),
-      energyPill: document.getElementById("bk-energy-pill"),
-      synBadge: document.getElementById("bk-syn-badge"),
+      coinVal: document.getElementById("bk-coin-val"),
+      repVal: document.getElementById("bk-rep-val"),
+      energyVal: document.getElementById("bk-energy-val"),
       stageBadge: document.getElementById("bk-stage-badge"),
       ordersWrap: document.getElementById("bk-orders"),
       selBar: document.getElementById("bk-sel-bar"),
@@ -75,53 +110,74 @@ window.BakeryModule = (() => {
       undoBadge: document.getElementById("bk-undo-badge"),
       toast: document.getElementById("bk-toast"),
       btnTour: document.getElementById("bk-btn-tour"),
+      tourLabel: document.getElementById("bk-tour-label"),
       tourChip: document.getElementById("bk-tour-chip"),
       btnTea: document.getElementById("bk-btn-tea"),
       btnNextDay: document.getElementById("bk-btn-nextday"),
       btnDecor: document.getElementById("bk-btn-decor"),
       btnRd: document.getElementById("bk-btn-rd"),
       btnContest: document.getElementById("bk-btn-contest"),
+      contestLbl: document.getElementById("bk-contest-lbl"),
       btnAlbum: document.getElementById("bk-btn-album"),
       drawerBackdrop: document.getElementById("bk-drawer-backdrop"),
       drawerTitle: document.getElementById("bk-drawer-title"),
       drawerBody: document.getElementById("bk-drawer-body"),
       drawerClose: document.getElementById("bk-drawer-close"),
+      tutLayer: document.getElementById("bk-tut-layer"),
+      tutSpot: document.getElementById("bk-tut-spot"),
+      tutCard: document.getElementById("bk-tut-card"),
+      tutAvatar: document.getElementById("bk-tut-avatar"),
+      tutStep: document.getElementById("bk-tut-step"),
+      tutTitle: document.getElementById("bk-tut-title"),
+      tutDesc: document.getElementById("bk-tut-desc"),
+      tutHint: document.getElementById("bk-tut-hint"),
+      tutSkip: document.getElementById("bk-tut-skip"),
+      tutNext: document.getElementById("bk-tut-next"),
     };
     boardCanvas = dom.boardCanvas;
     boardCtx = boardCanvas.getContext("2d");
-
-    const toggleTour = () => {
-      tourExpanded = !tourExpanded;
-      dom.phoneShell.classList.toggle("tour-expanded", tourExpanded);
-      dom.btnTour.textContent = tourExpanded ? "🧩合成" : "🔍巡店";
-      dom.tourChip.textContent = tourExpanded ? "⤡ 回到合成" : "⤢ 展开巡店";
-      if (isoScene) { isoScene.zoom = tourExpanded ? 1.18 : 1.0; isoScene.panX = 0; isoScene.panY = 0; }
-      playSfx("spawn");
-      setTimeout(resizeCanvases, 260);
-      requestAnimationFrame(resizeCanvases);
-    };
-    dom.btnTour.onclick = toggleTour;
-    dom.tourChip.onclick = toggleTour;
 
     engine = new EngineCls(20261221);
     engine.loadFromStorage();
     atlas = new SceneNS.AtlasManager("assets/bakery/");
 
-    // 绑定顶部按钮
+    const toggleTour = () => {
+      tourExpanded = !tourExpanded;
+      dom.phoneShell.classList.toggle("tour-expanded", tourExpanded);
+      dom.tourLabel.textContent = tourExpanded ? "合成" : "巡店";
+      dom.tourChip.textContent = tourExpanded ? "回到合成" : "展开巡店";
+      if (isoScene) { isoScene.zoom = tourExpanded ? 1.18 : 1.0; isoScene.panX = 0; isoScene.panY = 0; }
+      playSfx("spawn");
+      setTimeout(resizeCanvases, 60);
+      requestAnimationFrame(resizeCanvases);
+    };
+    dom.btnTour.onclick = toggleTour;
+    dom.tourChip.onclick = toggleTour;
+
+    dom.tutSkip.onclick = () => {
+      playSfx("spawn");
+      finishTutorial(true);
+    };
+    dom.tutNext.onclick = () => {
+      playSfx("spawn");
+      if (tutStep === 3) setTutorialStep(4);
+      else finishTutorial(false);
+    };
+
     dom.btnTea.onclick = () => {
       const r = engine.claimMorningTea();
       if (r.ok) {
         playSfx("coin");
-        toast("享用免费早茶，恢复 +40 精力！");
+        toast("享用早茶，恢复 40 点精力");
         saveAndRefresh();
       } else {
-        toast("今日免费早茶已领完，随时可打烊进入下一天~");
+        toast("今日早茶已领完，随时可打烊进入次日");
       }
     };
     dom.btnNextDay.onclick = () => {
       const r = engine.advanceNextDay();
       playSfx("deliver");
-      toast(`第 ${r.day} 营业日开启！今日天气：${Data.WEATHERS[engine.weatherIdx].name}（精力已回满）`);
+      toast(`第 ${r.day} 营业日 · ${Data.WEATHERS[engine.weatherIdx].name}，精力已回满`);
       saveAndRefresh();
       if (r.contestDue) openContestDrawer(r.contestDue);
       else if (r.day30Due) openDay30ReviewDrawer();
@@ -132,11 +188,13 @@ window.BakeryModule = (() => {
     dom.btnAlbum.onclick = () => openAlbumDrawer("items");
     dom.drawerClose.onclick = closeDrawer;
     dom.drawerBackdrop.onclick = (e) => { if (e.target === dom.drawerBackdrop) closeDrawer(); };
+
     dom.overflowBtn.onclick = () => {
       const r = engine.popOverflowToBoard();
       if (r.ok) { playSfx("spawn"); saveAndRefresh(); }
-      else toast("盘面暂无空位，可先合成或存入冷柜！");
+      else toast("盘面已满，请先合成或存入冷柜");
     };
+
     dom.fridgeIcon.onclick = () => {
       if (selectedCell >= 0) {
         const r = engine.storeInFridge(selectedCell);
@@ -144,30 +202,31 @@ window.BakeryModule = (() => {
           coldMistFx = 1.0;
           selectedCell = -1;
           playSfx("spawn");
-          toast("已存入双层保鲜冷柜，透过玻璃随时可见！");
+          toast("已存入保鲜冷柜");
           saveAndRefresh();
         } else {
-          toast(r.reason === "fridge_full" ? "保鲜冷柜已满，点击「+扩」扩容！" : "先点选盘面上的甜品再存入冷柜~");
+          toast(r.reason === "fridge_full" ? "冷柜已满，可点右侧扩容" : "先选中盘面甜品再存入冷柜");
         }
       } else {
         const exp = engine.expandFridge();
         if (exp.ok) {
           playSfx("coin");
-          toast(`保鲜冷柜已扩容至 ${exp.capacity} 格！`);
+          toast(`保鲜冷柜扩容至 ${exp.capacity} 格`);
           saveAndRefresh();
         } else if (exp.reason === "max_cap") {
-          toast("保鲜冷柜已扩至最大 18 格！");
+          toast("保鲜冷柜已达 18 格上限");
         } else {
-          toast(`扩容冷柜需要 ${exp.cost} 金币（选中盘面甜品点冷柜即可存入）`);
+          toast(`扩容冷柜需要 ${exp.cost} 金币`);
         }
       }
     };
+
     dom.trashDock.onclick = () => {
       if (engine.trashUndo && Date.now() <= engine.trashUndo.expireMs) {
         const u = engine.undoTrash(Date.now());
         if (u.ok) {
           playSfx("spawn");
-          toast("已 5 秒内无损撤回物品！");
+          toast("已撤回上一件回收物品");
           saveAndRefresh();
         }
         return;
@@ -177,18 +236,151 @@ window.BakeryModule = (() => {
         if (r.ok) {
           selectedCell = -1;
           playSfx("trash");
-          toast(`回收获得 +${r.sellCoins} 金币（5 秒内点击回收桶可撤回）`);
+          toast(`回收获得 ${r.sellCoins} 金币，5 秒内可撤回`);
           saveAndRefresh();
         } else if (r.reason === "locked") {
           playSfx("error");
-          toast("该物品已锁定保护，解锁后才可回收~");
+          toast("该物品已上锁，解锁后才可回收");
         }
       } else {
-        toast("拖动或选中甜品点击回收桶即可回收（支持 5 秒撤销）");
+        toast("拖动或选中物品点此回收，支持 5 秒撤回");
       }
     };
 
     bindBoardPointer();
+  }
+
+  // ---------- 5 步实操新手教程控制 ----------
+  function startTutorial(forceReplay = false) {
+    if (!forceReplay && localStorage.getItem(TUT_STORAGE_KEY) === "1") return;
+    if (tourExpanded) dom.btnTour.click();
+    closeDrawer();
+    drawCharAvatar(dom.tutAvatar, "mgr");
+    setTutorialStep(0);
+  }
+
+  function finishTutorial(skipped) {
+    tutStep = -1;
+    localStorage.setItem(TUT_STORAGE_KEY, "1");
+    dom.tutLayer.hidden = true;
+    dom.tutLayer.classList.remove("modal-block");
+    toast(skipped ? "已跳过新手引导，可随时在「图鉴」里重看" : "新手引导完成，祝甜品屋生意兴隆");
+  }
+
+  function ensureTutorialReadyOrder() {
+    // 进入第 3 步交单教学时，确保第 1 张订单刚好对应盘面上已有的一件成品，保证玩家立刻体验飞餐上桌
+    if (engine.orders.some(o => engine.canDeliverOrder(o.uid))) return;
+    let pick = null;
+    for (let i = 0; i < 49; i++) {
+      const c = engine.board[i];
+      if (c && c.kind === "item" && (!pick || c.tier > pick.tier)) pick = c;
+    }
+    if (!pick || engine.orders.length === 0) return;
+    const def = Data.getItemDef(pick.chainIdx, pick.tier);
+    const o0 = engine.orders[0];
+    o0.chainIdx = pick.chainIdx;
+    o0.tier = pick.tier;
+    o0.itemKey = def.key;
+    o0.itemName = def.name;
+    o0.rewardCoins = Math.max(24, Math.round(def.price * 1.8));
+    o0.energyRefund = 18;
+    refreshAllUi();
+  }
+
+  function setTutorialStep(step) {
+    tutStep = step;
+    if (step < 0 || step >= TUT_STEPS.length) {
+      finishTutorial(false);
+      return;
+    }
+    if (step === 2) ensureTutorialReadyOrder();
+
+    const cfg = TUT_STEPS[step];
+    dom.tutLayer.hidden = false;
+    const blocking = cfg.waitAction === "next" || cfg.waitAction === "finish";
+    dom.tutLayer.classList.toggle("modal-block", blocking);
+    dom.tutStep.textContent = `新手引导 · ${step + 1}/5`;
+    dom.tutTitle.textContent = cfg.title;
+    dom.tutDesc.textContent = cfg.desc;
+    dom.tutHint.textContent = cfg.hint;
+    dom.tutNext.hidden = !blocking;
+    dom.tutNext.textContent = cfg.waitAction === "finish" ? "开始营业" : "下一步";
+    requestAnimationFrame(positionTutorialOverlay);
+  }
+
+  function positionTutorialOverlay() {
+    if (tutStep < 0 || dom.tutLayer.hidden) return;
+    const shell = dom.phoneShell.getBoundingClientRect();
+    let spot = { left: 16, top: 80, width: shell.width - 32, height: 120 };
+    let cardBottom = true;
+
+    if (tutStep === 0) {
+      const br = boardCanvas.getBoundingClientRect();
+      const cell = br.width / 7;
+      spot = { left: br.left - shell.left - 3, top: br.top - shell.top - 3, width: cell + 6, height: cell + 6 };
+      cardBottom = true;
+    } else if (tutStep === 1) {
+      // 找到盘面上第一对可合成物品并框住它们
+      const br = boardCanvas.getBoundingClientRect();
+      const cell = br.width / 7;
+      const seen = new Map();
+      let pair = null;
+      for (let i = 0; i < 49; i++) {
+        const c = engine.board[i];
+        if (!c || c.kind !== "item" || c.tier >= Data.MAX_TIER) continue;
+        const k = `${c.chainIdx}_${c.tier}`;
+        if (seen.has(k)) { pair = [seen.get(k), i]; break; }
+        seen.set(k, i);
+      }
+      if (pair) {
+        const r0 = Math.floor(pair[0] / 7), c0 = pair[0] % 7;
+        const r1 = Math.floor(pair[1] / 7), c1 = pair[1] % 7;
+        const minC = Math.min(c0, c1), maxC = Math.max(c0, c1);
+        const minR = Math.min(r0, r1), maxR = Math.max(r0, r1);
+        spot = {
+          left: br.left - shell.left + minC * cell - 3,
+          top: br.top - shell.top + minR * cell - 3,
+          width: (maxC - minC + 1) * cell + 6,
+          height: (maxR - minR + 1) * cell + 6,
+        };
+      } else {
+        spot = { left: br.left - shell.left, top: br.top - shell.top, width: br.width, height: cell * 2 };
+      }
+      cardBottom = true;
+    } else if (tutStep === 2) {
+      const readyCard = dom.ordersWrap.querySelector(".bk-order-card.ready") || dom.ordersWrap;
+      const cr = readyCard.getBoundingClientRect();
+      spot = { left: cr.left - shell.left - 3, top: cr.top - shell.top - 3, width: cr.width + 6, height: cr.height + 6 };
+      cardBottom = true;
+    } else if (tutStep === 3) {
+      const dr = dom.fridgeDock.parentElement.getBoundingClientRect();
+      spot = { left: dr.left - shell.left - 3, top: dr.top - shell.top - 3, width: dr.width + 6, height: dr.height + 6 };
+      cardBottom = false;
+    } else if (tutStep === 4) {
+      const sr = dom.stageWrap.getBoundingClientRect();
+      spot = { left: sr.left - shell.left + 4, top: sr.top - shell.top + 4, width: sr.width - 8, height: sr.height - 8 };
+      cardBottom = true;
+    }
+
+    dom.tutSpot.style.left = `${Math.round(spot.left)}px`;
+    dom.tutSpot.style.top = `${Math.round(spot.top)}px`;
+    dom.tutSpot.style.width = `${Math.round(spot.width)}px`;
+    dom.tutSpot.style.height = `${Math.round(spot.height)}px`;
+
+    if (cardBottom) {
+      dom.tutCard.style.top = "auto";
+      dom.tutCard.style.bottom = "62px";
+    } else {
+      dom.tutCard.style.bottom = "auto";
+      dom.tutCard.style.top = "72px";
+    }
+  }
+
+  function onTutorialEvent(evt) {
+    if (tutStep < 0) return;
+    if (tutStep === 0 && evt === "spawn") setTutorialStep(1);
+    else if (tutStep === 1 && evt === "merge") setTutorialStep(2);
+    else if (tutStep === 2 && evt === "deliver") setTutorialStep(3);
   }
 
   function bindBoardPointer() {
@@ -218,7 +410,6 @@ window.BakeryModule = (() => {
       dragY = (e.clientY - rect.top) * (boardCanvas.height / rect.height);
       boardCanvas.setPointerCapture?.(e.pointerId);
 
-      // 长按 450ms 锁定/解锁防误卖
       clearTimeout(longPressTimer);
       if (cell && cell.kind === "item") {
         longPressTimer = setTimeout(() => {
@@ -226,7 +417,7 @@ window.BakeryModule = (() => {
             const lk = engine.toggleLock(idx);
             if (lk.ok) {
               playSfx("spawn");
-              toast(lk.locked ? "🔒 已锁定，防止误回收" : "🔓 已解除锁定");
+              toast(lk.locked ? "已上锁，防止误回收" : "已解除锁定");
               dragCell = -1;
               saveAndRefresh();
             }
@@ -267,7 +458,6 @@ window.BakeryModule = (() => {
 
       const src = engine.board[from];
       if (dragMoved && src && src.kind === "item") {
-        // 拖入实体保鲜冷柜
         if (isOverEl(dom.fridgeDock, e.clientX, e.clientY)) {
           const r = engine.storeInFridge(from);
           hoverFridge = false;
@@ -275,15 +465,14 @@ window.BakeryModule = (() => {
             coldMistFx = 1.0;
             selectedCell = -1;
             playSfx("spawn");
-            toast("已存入双层玻璃保鲜冷柜！");
+            toast("已存入保鲜冷柜");
             saveAndRefresh();
           } else {
             playSfx("error");
-            toast("保鲜冷柜已满，可点击冷柜扩容至 18 格~");
+            toast("冷柜已满，可点扩容增加槽位");
           }
           return;
         }
-        // 拖入脚踏回收桶（5秒撤销）
         if (isOverEl(dom.trashDock, e.clientX, e.clientY)) {
           hoverTrash = false;
           drawTrashIcon();
@@ -291,36 +480,30 @@ window.BakeryModule = (() => {
           if (r.ok) {
             selectedCell = -1;
             playSfx("trash");
-            toast(`已回收 +${r.sellCoins} 金币（5 秒内可一键撤销）`);
+            toast(`回收获得 ${r.sellCoins} 金币，5 秒内可撤回`);
             saveAndRefresh();
           } else if (r.reason === "locked") {
             playSfx("error");
-            toast("该物品已锁定，长按解锁后才能回收~");
+            toast("该物品已上锁，解锁后才可回收");
           }
           return;
         }
-        // 拖到目标格：移动 / 二合一合成 / 平滑互换
         const to = cellFromClient(e.clientX, e.clientY);
         if (to >= 0 && to !== from) {
           handleMoveOrMerge(from, to);
         }
       } else {
-        // 点击逻辑：点母体设备出料；点物品选中或直接二合一
         if (src && src.kind === "producer") {
           const r = engine.tapProducer(from);
           if (r.ok) {
             playSfx("spawn");
-            if (r.overflow) {
-              toast("盘面已满，新品已安全暂存至溢出气泡！");
-            } else {
-              spawnBoardFx(r.toCell, "spawn");
-            }
+            if (r.overflow) toast("盘面已满，新品已放入暂存气泡");
+            else spawnBoardFx(r.toCell, "spawn");
             saveAndRefresh();
+            onTutorialEvent("spawn");
           } else if (r.reason === "no_energy") {
             playSfx("error");
-            toast(engine.morningTeaClaimed
-              ? "精力用完啦！点顶栏「打烊进次日」立刻满精力开启明天~"
-              : "精力用完啦！点顶栏「免费早茶」立刻回 +40 精力！");
+            toast(engine.morningTeaClaimed ? "精力不足，点底栏「次日」回满精力" : "精力不足，点底栏「早茶」恢复 40 精力");
           }
         } else if (src && src.kind === "item") {
           if (selectedCell >= 0 && selectedCell !== from) {
@@ -360,23 +543,24 @@ window.BakeryModule = (() => {
       spawnBoardFx(to, "merge");
       const def = Data.getItemDef(r.item.chainIdx, r.item.tier);
       if (r.unboxed && r.unboxed.length > 0) {
-        for (const u of r.unboxed) {
-          spawnBoardFx(u.cellIdx, u.cracked ? "crack" : "unbox");
-        }
+        for (const u of r.unboxed) spawnBoardFx(u.cellIdx, u.cracked ? "crack" : "unbox");
         const opened = r.unboxed.find(u => !u.cracked);
-        if (opened) toast(`拆开封箱惊喜！获得 ${Data.getItemDef(opened.item.chainIdx, opened.item.tier).name} & +${opened.coins} 金币！`);
+        if (opened) toast(`拆开封箱获得 ${Data.getItemDef(opened.item.chainIdx, opened.item.tier).name} 与 ${opened.coins} 金币`);
       } else if (r.item.tier >= 5) {
-        toast(`✨ 合成高阶甜品：${def.name}（可存入保鲜冷柜或研发招牌！）`);
+        toast(`合成高阶成品「${def.name}」，可存入冷柜或研发招牌`);
       }
-    } else {
-      playSfx("spawn");
+      selectedCell = to;
+      saveAndRefresh();
+      onTutorialEvent("merge");
+      return;
     }
+    playSfx("spawn");
     selectedCell = to;
     saveAndRefresh();
   }
 
   function spawnBoardFx(cellIdx, kind) {
-    boardFx.push({ cellIdx, kind, t: 0, dur: 0.45 });
+    boardFx.push({ cellIdx, kind, t: 0, dur: 0.42 });
   }
 
   async function start() {
@@ -389,7 +573,7 @@ window.BakeryModule = (() => {
           const r = engine.collectTipJar();
           if (r.ok) {
             playSfx("coin");
-            toast(`收取柜台小费玻璃罐 +${r.amount} 金币！`);
+            toast(`收取小费罐 ${r.amount} 金币`);
             isoScene.behavior.spawnParticle(0.56, 0.26, "coin", `+${r.amount}`);
             saveAndRefresh();
           }
@@ -398,7 +582,7 @@ window.BakeryModule = (() => {
         } else if (id === "trophy_wall") {
           openContestDrawer(engine.getActiveContest());
         } else if (id === "fridge") {
-          toast("双层玻璃保鲜冷柜：免费 6 格起可扩至 18 格，保护你的高阶成品~");
+          toast("双层保鲜冷柜：可存 6 至 18 件高阶甜品");
         }
       };
     }
@@ -409,6 +593,9 @@ window.BakeryModule = (() => {
     running = true;
     lastTs = performance.now();
     rafId = requestAnimationFrame(loop);
+
+    // 首次进入自动弹出 5 步实操新手教程（可跳过、图鉴可重看）
+    startTutorial(false);
   }
 
   function stop() {
@@ -434,6 +621,7 @@ window.BakeryModule = (() => {
       boardCanvas.width = Math.round(bSide * dpr);
       boardCanvas.height = Math.round(bSide * dpr);
     }
+    positionTutorialOverlay();
   }
 
   function loop(ts) {
@@ -461,41 +649,37 @@ window.BakeryModule = (() => {
       return;
     }
     dom.undoBadge.hidden = false;
-    dom.undoBadge.innerHTML = `<span>↩ 撤销</span><small>${(leftMs / 1000).toFixed(1)}s</small>`;
+    dom.undoBadge.innerHTML = `<span>撤回</span><small>${(leftMs / 1000).toFixed(1)}s</small>`;
   }
 
   function updateAndRenderBoard(dt) {
     const ctx = boardCtx;
     const w = boardCanvas.width;
-    const h = boardCanvas.height;
     const cellSz = w / 7;
+    ctx.clearRect(0, 0, w, w);
 
-    ctx.clearRect(0, 0, w, h);
-
-    // 1) 温暖手绘棋盘网格底
     for (let r = 0; r < 7; r++) {
       for (let c = 0; c < 7; c++) {
         const idx = r * 7 + c;
         const x = c * cellSz, y = r * cellSz;
         const pad = cellSz * 0.055;
-        ctx.fillStyle = (r + c) % 2 === 0 ? "#FFF8EE" : "#F5E7D3";
-        roundRect(ctx, x + pad, y + pad, cellSz - pad * 2, cellSz - pad * 2, cellSz * 0.16);
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#FAF5EB" : "#F1E7D6";
+        roundRect(ctx, x + pad, y + pad, cellSz - pad * 2, cellSz - pad * 2, cellSz * 0.14);
         ctx.fill();
-        ctx.strokeStyle = idx === selectedCell ? "#DF8E2B" : "#E5CFAF";
-        ctx.lineWidth = idx === selectedCell ? Math.max(2.5, cellSz * 0.05) : 1.2;
+        ctx.strokeStyle = idx === selectedCell ? "#C9852C" : "rgba(38, 29, 23, 0.14)";
+        ctx.lineWidth = idx === selectedCell ? Math.max(2.5, cellSz * 0.05) : 1.1;
         ctx.stroke();
 
-        // 高亮与选中物品可二合一的配对格！
         if (selectedCell >= 0 && selectedCell !== idx) {
           const sel = engine.board[selectedCell];
           const cur = engine.board[idx];
           if (sel && cur && sel.kind === "item" && cur.kind === "item" &&
               sel.chainIdx === cur.chainIdx && sel.tier === cur.tier && sel.tier < Data.MAX_TIER) {
             ctx.save();
-            ctx.strokeStyle = "#E89E30";
-            ctx.lineWidth = Math.max(2.2, cellSz * 0.045);
+            ctx.strokeStyle = "#C9852C";
+            ctx.lineWidth = Math.max(2.0, cellSz * 0.04);
             ctx.setLineDash([4, 3]);
-            roundRect(ctx, x + pad + 2, y + pad + 2, cellSz - (pad + 2) * 2, cellSz - (pad + 2) * 2, cellSz * 0.14);
+            roundRect(ctx, x + pad + 2, y + pad + 2, cellSz - (pad + 2) * 2, cellSz - (pad + 2) * 2, cellSz * 0.12);
             ctx.stroke();
             ctx.restore();
           }
@@ -503,44 +687,37 @@ window.BakeryModule = (() => {
       }
     }
 
-    // 2) 绘制 7×7 盘面内容（4 台母体设备、3 级封箱障碍、32 件立体美食）
     for (let i = 0; i < 49; i++) {
       if (dragMoved && i === dragCell) continue;
       const cell = engine.board[i];
       if (!cell) continue;
       const r = Math.floor(i / 7), c = i % 7;
-      const cx = (c + 0.5) * cellSz;
-      const cy = (r + 0.5) * cellSz;
-      drawBoardCellEntity(ctx, cell, cx, cy, cellSz);
+      drawBoardCellEntity(ctx, cell, (c + 0.5) * cellSz, (r + 0.5) * cellSz, cellSz);
     }
 
-    // 3) 合成/开箱/出料微粒特效
     for (let i = boardFx.length - 1; i >= 0; i--) {
       const fx = boardFx[i];
       fx.t += dt;
       if (fx.t >= fx.dur) { boardFx.splice(i, 1); continue; }
       const p = fx.t / fx.dur;
       const r = Math.floor(fx.cellIdx / 7), c = fx.cellIdx % 7;
-      const cx = (c + 0.5) * cellSz, cy = (r + 0.5) * cellSz;
       ctx.save();
       ctx.globalAlpha = 1 - p;
-      ctx.strokeStyle = fx.kind === "merge" ? "#F2A832" : fx.kind === "unbox" ? "#E26C86" : "#74C4A4";
-      ctx.lineWidth = 3 * (1 - p);
+      ctx.strokeStyle = fx.kind === "merge" ? "#C9852C" : fx.kind === "unbox" ? "#B84A39" : "#3E7057";
+      ctx.lineWidth = 2.5 * (1 - p);
       ctx.beginPath();
-      ctx.arc(cx, cy, cellSz * (0.20 + p * 0.44), 0, Math.PI * 2);
+      ctx.arc((c + 0.5) * cellSz, (r + 0.5) * cellSz, cellSz * (0.20 + p * 0.42), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 4) 正在拖拽中的 3D 甜品跟随手指放大微浮
     if (dragMoved && dragCell >= 0 && engine.board[dragCell]) {
-      drawBoardCellEntity(ctx, engine.board[dragCell], dragX, dragY, cellSz * 1.18);
+      drawBoardCellEntity(ctx, engine.board[dragCell], dragX, dragY, cellSz * 1.15);
     }
 
-    // 冷柜存入白雾淡出
     if (coldMistFx > 0) {
-      coldMistFx = Math.max(0, coldMistFx - dt * 1.6);
-      dom.fridgeDock.style.boxShadow = `inset 0 0 ${Math.round(28 * coldMistFx)}px rgba(175, 232, 255, ${(coldMistFx * 0.75).toFixed(2)})`;
+      coldMistFx = Math.max(0, coldMistFx - dt * 1.8);
+      dom.fridgeDock.style.background = coldMistFx > 0.1 ? "#dcecf0" : "";
     }
   }
 
@@ -548,54 +725,50 @@ window.BakeryModule = (() => {
     if (cell.kind === "producer") {
       const pDef = Data.PRODUCERS.find(p => p.id === cell.producerId);
       const lvl = engine.producerLevels[cell.producerId] || 1;
-      // 暖光母体底座
       ctx.save();
-      ctx.fillStyle = "rgba(244, 198, 114, 0.26)";
+      ctx.fillStyle = "rgba(201, 133, 44, 0.14)";
       ctx.beginPath();
-      ctx.arc(cx, cy + cellSz * 0.05, cellSz * 0.39, 0, Math.PI * 2);
+      ctx.arc(cx, cy + cellSz * 0.04, cellSz * 0.38, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      atlas.drawFrame(ctx, pDef.sprite, cx, cy - cellSz * 0.03, cellSz * 0.88, cellSz * 0.88);
-      // 等级与闪电出料角标
-      drawCornerBadge(ctx, cx + cellSz * 0.29, cy - cellSz * 0.30, `L${lvl}`, "#DF8E2B");
-      drawCornerBadge(ctx, cx - cellSz * 0.28, cy + cellSz * 0.29, "⚡", "#4AA077");
+      atlas.drawFrame(ctx, pDef.sprite, cx, cy - cellSz * 0.02, cellSz * 0.88, cellSz * 0.88);
+      drawCornerBadge(ctx, cx + cellSz * 0.29, cy - cellSz * 0.29, `L${lvl}`, "#C9852C");
+      drawCornerBadge(ctx, cx - cellSz * 0.28, cy + cellSz * 0.29, "出", "#3E7057");
     } else if (cell.kind === "obstacle") {
       const key = cell.level === 1 ? "prop_cardboard_box" : cell.level === 2 ? "prop_crate_box" : "prop_mystery_box";
       atlas.drawFrame(ctx, key, cx, cy, cellSz * 0.86, cellSz * 0.86);
-      drawCornerBadge(ctx, cx + cellSz * 0.27, cy + cellSz * 0.27, `${cell.hp}`, "#C4624A");
+      drawCornerBadge(ctx, cx + cellSz * 0.27, cy + cellSz * 0.27, `${cell.hp}`, "#B84A39");
     } else if (cell.kind === "item") {
       const def = Data.getItemDef(cell.chainIdx, cell.tier);
       const needed = engine.orders.some(o => o.chainIdx === cell.chainIdx && o.tier === cell.tier);
       if (needed) {
         ctx.save();
-        ctx.fillStyle = "rgba(248, 200, 74, 0.34)";
+        ctx.fillStyle = "rgba(243, 200, 106, 0.38)";
         ctx.beginPath();
-        ctx.arc(cx, cy, cellSz * 0.42, 0, Math.PI * 2);
+        ctx.arc(cx, cy, cellSz * 0.41, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       atlas.drawFrame(ctx, def.key, cx, cy, cellSz * 0.84, cellSz * 0.84);
-      // 阶数微徽章
-      const chColor = Data.CHAINS[cell.chainIdx].color;
-      drawCornerBadge(ctx, cx + cellSz * 0.29, cy + cellSz * 0.29, `${cell.tier}`, chColor);
+      drawCornerBadge(ctx, cx + cellSz * 0.29, cy + cellSz * 0.29, `${cell.tier}`, Data.CHAINS[cell.chainIdx].color);
       if (cell.locked) {
-        drawCornerBadge(ctx, cx - cellSz * 0.28, cy - cellSz * 0.28, "🔒", "#6B5648");
+        drawCornerBadge(ctx, cx - cellSz * 0.28, cy - cellSz * 0.28, "锁", "#4A3B30");
       }
     }
   }
 
   function drawCornerBadge(ctx, x, y, text, bg) {
-    const r = Math.max(9, boardCanvas.width * 0.017);
+    const r = Math.max(8.5, boardCanvas.width * 0.017);
     ctx.save();
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#FFFDF8";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#FAF5EB";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = "#FFF";
-    ctx.font = `700 ${Math.round(r * 1.15)}px "Microsoft YaHei", sans-serif`;
+    ctx.fillStyle = "#FAF5EB";
+    ctx.font = `700 ${Math.round(r * 1.12)}px "Microsoft YaHei", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, x, y + 0.5);
@@ -631,68 +804,66 @@ window.BakeryModule = (() => {
 
   function drawTrashIcon() {
     if (!dom.trashCanvas || !atlas?.ready) return;
-    drawThumb(dom.trashCanvas, hoverTrash ? "prop_trash_open" : "prop_trash_closed", 46);
+    drawThumb(dom.trashCanvas, hoverTrash ? "prop_trash_open" : "prop_trash_closed", 36);
   }
 
   function saveAndRefresh() {
     engine.saveToStorage();
     refreshAllUi();
+    positionTutorialOverlay();
   }
 
   function refreshSelectionBar() {
     const cell = selectedCell >= 0 ? engine.board[selectedCell] : null;
-    if (!cell) {
-      dom.selBar.innerHTML = `<span>💡 点母体设备出料 · 同级二合一 · 拖入冷柜保鲜 · 长按锁定</span>`;
+    if (!cell || cell.kind !== "item") {
+      dom.selBar.innerHTML = `<span>点设备出料，同级二合一升级，长按棋子上锁</span>`;
       return;
     }
-    if (cell.kind === "item") {
-      const def = Data.getItemDef(cell.chainIdx, cell.tier);
-      const ch = Data.CHAINS[cell.chainIdx];
-      dom.selBar.innerHTML = `<span><b>${def.name}</b>（${ch.name} · Lv.${cell.tier}/8）${cell.locked ? " 🔒已锁" : ""}</span>` +
-        `<span style="display:flex;gap:5px"><button class="bk-btn" id="bk-sel-lock">${cell.locked ? "解锁" : "锁定"}</button><button class="bk-btn mint" id="bk-sel-fridge">存冷柜</button></span>`;
-      document.getElementById("bk-sel-lock").onclick = () => {
-        engine.toggleLock(selectedCell);
-        playSfx("spawn");
-        saveAndRefresh();
-      };
-      document.getElementById("bk-sel-fridge").onclick = () => {
-        const r = engine.storeInFridge(selectedCell);
-        if (r.ok) { coldMistFx = 1.0; selectedCell = -1; playSfx("spawn"); saveAndRefresh(); }
-        else toast("冷柜已满，可点击冷柜扩容~");
-      };
-    }
+    const def = Data.getItemDef(cell.chainIdx, cell.tier);
+    const ch = Data.CHAINS[cell.chainIdx];
+    dom.selBar.innerHTML = `<span><b>${def.name}</b> · ${ch.name} Lv.${cell.tier}${cell.locked ? " [已锁]" : ""}</span>` +
+      `<span style="display:flex;gap:5px"><button class="bk-mini-act" id="bk-sel-lock">${cell.locked ? "解锁" : "锁定"}</button><button class="bk-mini-act accent" id="bk-sel-fridge">存冷柜</button></span>`;
+    document.getElementById("bk-sel-lock").onclick = () => {
+      engine.toggleLock(selectedCell);
+      playSfx("spawn");
+      saveAndRefresh();
+    };
+    document.getElementById("bk-sel-fridge").onclick = () => {
+      const r = engine.storeInFridge(selectedCell);
+      if (r.ok) { coldMistFx = 1.0; selectedCell = -1; playSfx("spawn"); saveAndRefresh(); }
+      else toast("冷柜已满，可点冷柜扩容");
+    };
   }
 
   function refreshAllUi() {
     const w = Data.WEATHERS[engine.weatherIdx];
-    const todNames = ["晨光", "午后", "黄昏", "暖夜"];
+    const todNames = ["晨", "午", "暮", "夜"];
     const todIdx = engine.timeOfDay < 0.35 ? 0 : engine.timeOfDay < 0.65 ? 1 : engine.timeOfDay < 0.84 ? 2 : 3;
 
-    dom.dayPill.textContent = `D${engine.day}·${todNames[todIdx]}`;
-    dom.weatherPill.textContent = `${w.icon} ${w.name}`;
-    dom.coinPill.textContent = `💰${engine.coins}`;
-    dom.repPill.textContent = `★${engine.reputation}`;
-    dom.energyPill.textContent = `⚡${engine.energy}`;
+    dom.dayPill.textContent = `第${engine.day}天·${todNames[todIdx]}`;
+    dom.weatherPill.textContent = w.name;
+    dom.coinVal.textContent = String(engine.coins);
+    dom.repVal.textContent = String(engine.reputation);
+    dom.energyVal.textContent = String(engine.energy);
+
     dom.btnTea.disabled = engine.morningTeaClaimed;
-    dom.btnTea.style.opacity = engine.morningTeaClaimed ? "0.52" : "1";
+    dom.btnTea.style.opacity = engine.morningTeaClaimed ? "0.48" : "1";
 
     const contest = engine.getActiveContest();
-    dom.btnContest.classList.toggle("pulse", Boolean(contest));
-    dom.btnContest.innerHTML = contest ? `<span>🏆</span><small>开赛!</small>` : `<span>🏆</span><small>大赛</small>`;
+    dom.btnContest.classList.toggle("has-badge", Boolean(contest));
+    dom.contestLbl.textContent = contest ? "开赛" : "大赛";
 
     const themeDef = Data.THEMES.find(t => t.id === engine.theme) || Data.THEMES[0];
-    dom.synBadge.textContent = `✨ 相性 ${engine.activeSynergies.length}/18`;
-    dom.stageBadge.textContent = `🏠 ${themeDef.name} · ${engine.shopStage}/4`;
+    dom.stageBadge.textContent = `${themeDef.name} · 相性 ${engine.activeSynergies.length}/18`;
 
-    // 溢出气泡显示
     if (engine.overflowQueue.length > 0) {
       dom.overflowBtn.hidden = false;
-      dom.overflowBtn.textContent = `🫧 溢出×${engine.overflowQueue.length}`;
+      dom.overflowBtn.textContent = `暂存气泡 ×${engine.overflowQueue.length}`;
     } else {
       dom.overflowBtn.hidden = true;
     }
 
-    // 渲染紧凑 3 列顾客订单横条（手机竖屏单手一眼看全！）
+    // 3 列顾客订单卡（零 Emoji、等宽数值）
     dom.ordersWrap.innerHTML = "";
     for (const ord of engine.orders) {
       const ready = engine.canDeliverOrder(ord.uid);
@@ -702,11 +873,11 @@ window.BakeryModule = (() => {
         <div class="bk-order-row">
           <canvas class="bk-order-item-canvas"></canvas>
           <div class="bk-order-meta">
-            <b>${ord.isVip ? "★" : ""}${ord.customerName}</b>
-            <span>💰${ord.rewardCoins} ⚡+${ord.energyRefund}${ord.isHot ? "🔥" : ""}</span>
+            <b>${ord.isVip ? "[贵]" : ""}${ord.customerName}${ord.isHot ? " · 热" : ""}</b>
+            <span>${ord.rewardCoins}金 · +${ord.energyRefund}精</span>
           </div>
         </div>
-        <button class="bk-deliver-btn">${ready ? "飞餐交单 ▸" : ord.itemName}</button>
+        <button class="bk-deliver-btn">${ready ? "上餐" : ord.itemName}</button>
       `;
       drawThumb(card.querySelector(".bk-order-item-canvas"), ord.itemKey, 34);
       if (ready) {
@@ -715,15 +886,15 @@ window.BakeryModule = (() => {
           if (r.ok) {
             playSfx("deliver");
             isoScene.behavior.triggerOrderServed(r.order, { x: 0.50, y: 0.96 });
-            toast(`已为 ${r.order.customerName} 送上 ${r.order.itemName}！+${r.order.rewardCoins}金币 ⚡+${r.order.energyRefund}`);
+            toast(`已为${r.order.customerName}送上${r.order.itemName}，获 ${r.order.rewardCoins} 金币`);
             saveAndRefresh();
+            onTutorialEvent("deliver");
           }
         };
       }
       dom.ordersWrap.appendChild(card);
     }
 
-    // 渲染实体【保鲜冷柜】抽屉槽
     drawThumb(dom.fridgeIcon, "prop_fridge", 44);
     dom.fridgeCap.textContent = `${engine.fridge.length}/${engine.fridgeCapacity}`;
     dom.fridgeSlots.innerHTML = "";
@@ -734,30 +905,29 @@ window.BakeryModule = (() => {
         slot.className = "bk-fridge-slot";
         const cv = document.createElement("canvas");
         const def = Data.getItemDef(item.chainIdx, item.tier);
-        drawThumb(cv, def.key, 38);
+        drawThumb(cv, def.key, 32);
         slot.appendChild(cv);
-        slot.title = `点击取出：${def.name}`;
+        slot.title = `取出 ${def.name}`;
         slot.onclick = () => {
           const r = engine.takeFromFridge(i);
           if (r.ok) { playSfx("spawn"); coldMistFx = 0.7; saveAndRefresh(); }
-          else toast("盘面暂无空位，腾出一格即可取出~");
+          else toast("盘面暂无空位");
         };
       } else {
         slot.className = "bk-fridge-slot empty";
         slot.textContent = "+";
-        slot.title = "拖入或选中甜品存进冷柜";
       }
       dom.fridgeSlots.appendChild(slot);
     }
     if (engine.fridgeCapacity < Data.MAX_FRIDGE_SLOTS) {
       const expBtn = document.createElement("button");
       expBtn.className = "bk-btn";
-      expBtn.style.height = "44px";
+      expBtn.style.height = "36px";
       expBtn.textContent = "+扩";
       expBtn.onclick = () => {
         const r = engine.expandFridge();
-        if (r.ok) { playSfx("coin"); toast(`冷柜扩容至 ${r.capacity} 格！`); saveAndRefresh(); }
-        else toast(`扩容冷柜需 ${r.cost} 金币`);
+        if (r.ok) { playSfx("coin"); toast(`冷柜扩容至 ${r.capacity} 格`); saveAndRefresh(); }
+        else toast(`扩容冷柜需要 ${r.cost} 金币`);
       };
       dom.fridgeSlots.appendChild(expBtn);
     }
@@ -766,9 +936,7 @@ window.BakeryModule = (() => {
     refreshSelectionBar();
   }
 
-  // =========================================================================
-  // 开罗深度功能抽屉：1) 装修与18组相性+主题+设备升级  2) 创意研发  3) 7日大赛  4) 全图鉴与二周目
-  // =========================================================================
+  // ---------- 宣纸手作抽屉（与 Android 端 1:1 严格同构） ----------
   function openDrawer(title, htmlBuilder) {
     dom.drawerTitle.textContent = title;
     dom.drawerBody.innerHTML = "";
@@ -781,14 +949,14 @@ window.BakeryModule = (() => {
   }
 
   function openDecorDrawer(tab = "furniture") {
-    openDrawer("🏡 实景装修 · 18 组开罗相性 · 设备进化", (body) => {
+    openDrawer("店铺装修与相性", (body) => {
       const tabs = document.createElement("div");
       tabs.className = "bk-tabs";
       [
-        ["furniture", "实景家具 (12)"],
-        ["synergy", `开罗相性 (${engine.activeSynergies.length}/18)`],
-        ["machines", "4 台母体进化设备"],
-        ["themes", "3 套实景店铺主题"],
+        ["furniture", "家具 (12)"],
+        ["synergy", `相性 (${engine.activeSynergies.length}/18)`],
+        ["machines", "设备 (4)"],
+        ["themes", "主题 (3)"],
       ].forEach(([id, label]) => {
         const b = document.createElement("button");
         b.className = "bk-tab" + (tab === id ? " active" : "");
@@ -810,27 +978,27 @@ window.BakeryModule = (() => {
             <div class="bk-card-row">
               <canvas class="bk-card-thumb"></canvas>
               <div>
-                <b>${f.name}</b>
-                <div style="font-size:11px;color:#856145">${f.zone}</div>
+                <b style="font-size:12px">${f.name}</b>
+                <div style="font-size:10.5px;color:#8c7a6b">${f.zone}</div>
               </div>
             </div>
-            <div style="font-size:11.5px;color:#6c4c34">${f.desc}</div>
-            <button class="bk-btn ${owned ? "" : "primary"}">${owned ? "✔ 已摆入实景店铺" : `💰 ${f.cost} 购入摆放`}</button>
+            <div style="font-size:11px;color:#5e4d40">${f.desc}</div>
+            <button class="bk-btn ${owned ? "" : "accent"}">${owned ? "已摆入店铺" : `${f.cost} 金币购入`}</button>
           `;
-          drawThumb(card.querySelector("canvas"), f.sprite, 52);
+          drawThumb(card.querySelector("canvas"), f.sprite, 44);
           if (!owned) {
             card.querySelector("button").onclick = () => {
               const r = engine.buyFurniture(f.id);
               if (r.ok) {
                 playSfx("deliver");
                 isoScene.highlightSynTimer = 4.0;
-                const synMsg = r.newSyns.length > 0 ? ` 激活相性【${r.newSyns.map(s => s.name).join("、")}】！` : "";
-                toast(`已将 ${f.name} 摆入实景店铺！${synMsg}`);
+                const synMsg = r.newSyns.length > 0 ? `，激活相性「${r.newSyns.map(s => s.name).join("、")}」` : "";
+                toast(`已摆放${f.name}${synMsg}`);
                 saveAndRefresh();
                 openDecorDrawer("furniture");
               } else {
                 playSfx("error");
-                toast(`金币不足，需要 ${r.cost} 金币~`);
+                toast(`金币不足，需要 ${r.cost} 金币`);
               }
             };
           }
@@ -842,9 +1010,9 @@ window.BakeryModule = (() => {
           const card = document.createElement("div");
           card.className = "bk-card" + (active ? " active-syn" : "");
           card.innerHTML = `
-            <b>${active ? "✨ " : "🔒 "}${syn.name}</b>
-            <div style="font-size:12px;color:#6d4a30">${syn.desc}</div>
-            <div style="font-size:11px;color:${active ? "#317a53" : "#9c7e65"};font-weight:700">${active ? "已激活金色连线加成" : "购齐对应两件家具自动触发"}</div>
+            <b style="font-size:12px">${syn.name}</b>
+            <div style="font-size:11px;color:#5e4d40">${syn.desc}</div>
+            <div style="font-size:10.5px;color:${active ? "#3e7057" : "#8c7a6b"};font-weight:600">${active ? "已激活" : "未集齐"}</div>
           `;
           grid.appendChild(card);
         }
@@ -858,52 +1026,52 @@ window.BakeryModule = (() => {
             <div class="bk-card-row">
               <canvas class="bk-card-thumb"></canvas>
               <div>
-                <b>${p.name}</b>
-                <div style="font-size:11.5px;color:#7a5538">${lvl === 0 ? "未解锁" : `当前 Lv.${lvl}/4（提高高阶直出率）`}</div>
+                <b style="font-size:12px">${p.name}</b>
+                <div style="font-size:10.5px;color:#8c7a6b">${lvl === 0 ? "未解锁" : `Lv.${lvl} / 4`}</div>
               </div>
             </div>
-            <button class="bk-btn ${lvl < 4 ? "primary" : ""}">${lvl >= 4 ? "★ 已进化至满级" : lvl === 0 ? `💰 ${nextCost} 解锁入盘` : `💰 ${nextCost} 进化至 Lv.${lvl + 1}`}</button>
+            <button class="bk-btn ${lvl < 4 ? "accent" : ""}">${lvl >= 4 ? "已满级" : lvl === 0 ? `${nextCost} 金币解锁` : `${nextCost} 金币升级`}</button>
           `;
-          drawThumb(card.querySelector("canvas"), p.sprite, 52);
+          drawThumb(card.querySelector("canvas"), p.sprite, 44);
           if (lvl < 4) {
             card.querySelector("button").onclick = () => {
               const r = engine.upgradeOrUnlockProducer(p.id);
               if (r.ok) {
                 playSfx("deliver");
-                toast(`${p.name} 已升级至 Lv.${r.level}！`);
+                toast(`${p.name} 升至 Lv.${r.level}`);
                 saveAndRefresh();
                 openDecorDrawer("machines");
               } else {
                 playSfx("error");
-                toast(`需要 ${r.cost} 金币~`);
+                toast(`需要 ${r.cost} 金币`);
               }
             };
           }
           grid.appendChild(card);
         }
-      } else if (tab === "themes") {
+      } else {
         for (const th of Data.THEMES) {
           const unlocked = engine.unlockedThemes.has(th.id);
           const cur = engine.theme === th.id;
           const card = document.createElement("div");
           card.className = "bk-card" + (cur ? " active-syn" : unlocked ? " owned" : "");
           card.innerHTML = `
-            <img src="assets/bakery/${th.bg}" style="width:100%;height:110px;object-fit:cover;border-radius:8px;border:1px solid #dcc4a3" />
-            <b>${th.name}</b>
-            <div style="font-size:11.5px;color:#725036">${th.desc}</div>
-            <button class="bk-btn ${cur ? "" : "primary"}">${cur ? "✔ 当前使用中" : unlocked ? "切换此主题" : `💰 ${th.cost} 解锁并切换`}</button>
+            <img src="assets/bakery/${th.bg}" style="width:100%;height:86px;object-fit:cover;border-radius:6px;border:1px solid rgba(38,29,23,0.18)" />
+            <b style="font-size:12px">${th.name}</b>
+            <div style="font-size:10.5px;color:#685649">${th.desc}</div>
+            <button class="bk-btn ${cur ? "" : "accent"}">${cur ? "当前使用" : unlocked ? "切换主题" : `${th.cost} 金币解锁`}</button>
           `;
           if (!cur) {
             card.querySelector("button").onclick = () => {
               const r = engine.selectOrUnlockTheme(th.id);
               if (r.ok) {
                 playSfx("deliver");
-                toast(`已切换至「${th.name}」实景甜品屋！`);
+                toast(`已切换至${th.name}`);
                 saveAndRefresh();
                 openDecorDrawer("themes");
               } else {
                 playSfx("error");
-                toast(`解锁需要 ${r.cost} 金币~`);
+                toast(`解锁需要 ${r.cost} 金币`);
               }
             };
           }
@@ -916,7 +1084,7 @@ window.BakeryModule = (() => {
   }
 
   function openRdDrawer() {
-    openDrawer("🧪 创意甜品研发台（6 种独立辅料 · 三维评分）", (body) => {
+    openDrawer("创意甜品研发台", (body) => {
       let chosenChain = 0, chosenTier = 5, top1 = "matcha", top2 = "cream";
       const wrap = document.createElement("div");
       wrap.className = "bk-rd-panel";
@@ -924,49 +1092,44 @@ window.BakeryModule = (() => {
       const left = document.createElement("div");
       left.innerHTML = `
         <div class="bk-card">
-          <div style="display:flex;align-items:center;gap:10px">
+          <div class="bk-card-row">
             <canvas id="bk-rd-thumb" class="bk-card-thumb"></canvas>
             <div>
-              <b>选择 5~8 级甜品基底</b>
-              <div style="font-size:11px;color:#7d593e">研发费 💰45 · 高分招牌自动陈列于 C 位橱窗并提升订单售价 +18%</div>
+              <b style="font-size:13px">选择 5~8 级甜品基底</b>
+              <div style="font-size:11px;color:#685649">每次调配 45 金币，招牌陈列橱窗售价提升 18%</div>
             </div>
           </div>
-          <label style="font-size:12px;font-weight:700">基底品类：
-            <select id="bk-rd-chain" style="margin-left:6px;padding:4px;border-radius:6px">
+          <label style="font-size:12px;font-weight:600">基底：
+            <select id="bk-rd-chain" style="margin-left:4px;padding:4px;border-radius:6px;border:1px solid #8c7a6b;background:#fff">
               ${Data.CHAINS.map((c, idx) => `<option value="${idx}">${c.name}</option>`).join("")}
             </select>
-            <select id="bk-rd-tier" style="margin-left:6px;padding:4px;border-radius:6px">
-              <option value="5">Lv.5 进阶甜品</option>
-              <option value="6">Lv.6 精致甜品</option>
-              <option value="7">Lv.7 明星甜品</option>
-              <option value="8">Lv.8 镇店臻品</option>
+            <select id="bk-rd-tier" style="margin-left:4px;padding:4px;border-radius:6px;border:1px solid #8c7a6b;background:#fff">
+              <option value="5">Lv.5</option><option value="6">Lv.6</option><option value="7">Lv.7</option><option value="8">Lv.8</option>
             </select>
           </label>
-          <label style="font-size:12px;font-weight:700">辅料一：
-            <select id="bk-rd-t1" style="margin-left:6px;padding:4px;border-radius:6px">
+          <label style="font-size:12px;font-weight:600">辅料一：
+            <select id="bk-rd-t1" style="margin-left:4px;padding:4px;border-radius:6px;border:1px solid #8c7a6b;background:#fff">
               ${Data.TOPPINGS.map(t => `<option value="${t.id}">${t.name}</option>`).join("")}
             </select>
           </label>
-          <label style="font-size:12px;font-weight:700">辅料二：
-            <select id="bk-rd-t2" style="margin-left:6px;padding:4px;border-radius:6px">
+          <label style="font-size:12px;font-weight:600">辅料二：
+            <select id="bk-rd-t2" style="margin-left:4px;padding:4px;border-radius:6px;border:1px solid #8c7a6b;background:#fff">
               ${Data.TOPPINGS.map((t, i) => `<option value="${t.id}" ${i === 1 ? "selected" : ""}>${t.name}</option>`).join("")}
             </select>
           </label>
-          <label style="font-size:12px;font-weight:700">招牌命名：
-            <input id="bk-rd-name" placeholder="留空自动起名，如：雪顶宇治莓果慕斯" style="width:100%;margin-top:4px;padding:6px 8px;border:1.5px solid #dcc2a2;border-radius:8px" />
-          </label>
-          <button class="bk-btn primary" id="bk-rd-go" style="justify-content:center;padding:8px">✨ 开始调配打分（💰45）</button>
+          <input id="bk-rd-name" placeholder="招牌名称（留空自动生成）" style="padding:6px 8px;border:1.2px solid #8c7a6b;border-radius:7px;background:#fff;font-size:12px" />
+          <button class="bk-btn accent" id="bk-rd-go" style="padding:7px">开始调配（45 金币）</button>
         </div>
       `;
 
       const right = document.createElement("div");
-      right.innerHTML = `<h4 style="margin:0 0 8px">📖 已研发招牌配方 (${engine.recipes.length})</h4>`;
+      right.innerHTML = `<div style="font-size:12.5px;font-weight:700;margin-bottom:6px">已研发配方 (${engine.recipes.length})</div>`;
       const list = document.createElement("div");
       list.style.display = "flex";
       list.style.flexDirection = "column";
-      list.style.gap = "8px";
+      list.style.gap = "6px";
       if (engine.recipes.length === 0) {
-        list.innerHTML = `<div class="bk-card" style="color:#8b694f;font-size:12px">还没有招牌配方，选一套基底与 2 种辅料试配，可带去参加 7 日城市甜品大赛夺冠！</div>`;
+        list.innerHTML = `<div class="bk-card" style="color:#685649;font-size:11.5px">尚未研发招牌配方，完成调配后可携招牌参加每 7 日甜品大赛。</div>`;
       } else {
         engine.recipes.forEach((rec, idx) => {
           const isSig = idx === engine.signatureRecipeIdx;
@@ -974,10 +1137,10 @@ window.BakeryModule = (() => {
           card.className = "bk-card" + (isSig ? " active-syn" : "");
           card.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <b>${isSig ? "👑 " : ""}${rec.name}</b>
-              <span style="font-weight:800;color:#c97319">总分 ${rec.total}</span>
+              <b style="font-size:12.5px">${isSig ? "[招牌] " : ""}${rec.name}</b>
+              <span style="font-weight:700;color:#b46d1e;font-variant-numeric:tabular-nums">总分 ${rec.total}</span>
             </div>
-            <div style="font-size:11px;color:#73523a">口感 ${rec.taste} · 香气 ${rec.aroma} · 颜值 ${rec.visual}</div>
+            <div style="font-size:11px;color:#685649">口感 ${rec.taste} · 香气 ${rec.aroma} · 颜值 ${rec.visual}</div>
             <div class="bk-score-bar"><div class="bk-score-fill" style="width:${Math.min(100, Math.round(rec.total / 3))}%"></div></div>
           `;
           list.appendChild(card);
@@ -991,7 +1154,7 @@ window.BakeryModule = (() => {
 
       const syncThumb = () => {
         const def = Data.getItemDef(chosenChain, chosenTier);
-        drawThumb(document.getElementById("bk-rd-thumb"), def.key, 52);
+        drawThumb(document.getElementById("bk-rd-thumb"), def.key, 44);
       };
       syncThumb();
       document.getElementById("bk-rd-chain").onchange = (e) => { chosenChain = Number(e.target.value); syncThumb(); };
@@ -1003,29 +1166,27 @@ window.BakeryModule = (() => {
         const r = engine.researchDessert(chosenChain, chosenTier, top1, top2, name);
         if (r.ok) {
           playSfx("deliver");
-          toast(`研发成功「${r.recipe.name}」！三维总分 ${r.recipe.total} 分！`);
+          toast(`研发完成「${r.recipe.name}」，总分 ${r.recipe.total}`);
           saveAndRefresh();
           openRdDrawer();
         } else {
           playSfx("error");
-          toast(`研发需要 ${r.cost} 金币~`);
+          toast(`研发需要 ${r.cost} 金币`);
         }
       };
     });
   }
 
   function openContestDrawer(activeContest) {
-    openDrawer("🏆 7 日城市甜品大赛 & 冠军奖杯荣誉墙", (body) => {
+    openDrawer("城市甜品大赛与奖杯墙", (body) => {
       if (activeContest) {
         const box = document.createElement("div");
         box.className = "bk-card active-syn";
-        box.style.marginBottom = "12px";
+        box.style.marginBottom = "10px";
         box.innerHTML = `
-          <h4 style="margin:0;color:#9b5310">🎉 正在报名：${activeContest.name}（第 ${activeContest.day} 天开启）</h4>
-          <div style="font-size:12px;color:#6d4a30">主题聚焦：<b>${Data.CHAINS[activeContest.focusChain].name}</b> · 夺冠目标分 ${activeContest.targetScore} · 冠军奖金 💰${activeContest.rewardCoins}</div>
-          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
-            <button class="bk-btn primary" id="bk-contest-enter">✨ 携带招牌配方登台参赛！</button>
-          </div>
+          <b style="font-size:13.5px">${activeContest.name}（第 ${activeContest.day} 天）</b>
+          <div style="font-size:11.5px;color:#5e4d40">主题品类：${Data.CHAINS[activeContest.focusChain].name} · 夺冠线 ${activeContest.targetScore} 分 · 奖金 ${activeContest.rewardCoins} 金币</div>
+          <button class="bk-btn accent" id="bk-contest-enter" style="align-self:flex-start;margin-top:4px">携招牌登台参赛</button>
           <div id="bk-contest-stage"></div>
         `;
         body.appendChild(box);
@@ -1034,15 +1195,15 @@ window.BakeryModule = (() => {
           if (!r.ok) return;
           playSfx("deliver");
           const st = document.getElementById("bk-contest-stage");
-          const medal = r.trophy.rank === "gold" ? "🥇 金奖夺冠！" : r.trophy.rank === "silver" ? "🥈 银奖殊荣" : "🥉 铜奖鼓励";
+          const medal = r.trophy.rank === "gold" ? "金奖夺冠" : r.trophy.rank === "silver" ? "银奖" : "铜奖";
           st.innerHTML = `
             <div class="bk-judge-lights">
-              <div class="bk-judge-box"><span>莫评委·口感</span><b>${r.trophy.judges[0]}</b></div>
-              <div class="bk-judge-box"><span>橘子酱·颜值</span><b>${r.trophy.judges[1]}</b></div>
-              <div class="bk-judge-box"><span>糖果奶奶·氛围</span><b>${r.trophy.judges[2]}</b></div>
+              <div class="bk-judge-box"><span style="font-size:11px">莫评委</span><b>${r.trophy.judges[0]}</b></div>
+              <div class="bk-judge-box"><span style="font-size:11px">橘子酱</span><b>${r.trophy.judges[1]}</b></div>
+              <div class="bk-judge-box"><span style="font-size:11px">糖果奶奶</span><b>${r.trophy.judges[2]}</b></div>
             </div>
-            <div style="text-align:center;font-weight:800;color:#b25d12;font-size:15px">
-              ${medal} 总分 ${r.trophy.score} 分 · 获得【${r.trophy.trophyName}】+ 💰${r.coinAward} + ★口碑 ${r.repAward}
+            <div style="text-align:center;font-weight:700;font-size:13px;color:#261d17">
+              ${medal} · 总分 ${r.trophy.score} · 获「${r.trophy.trophyName}」及 ${r.coinAward} 金币
             </div>
           `;
           document.getElementById("bk-contest-enter").remove();
@@ -1052,16 +1213,16 @@ window.BakeryModule = (() => {
         const nextC = Data.CONTESTS.find(c => !engine.contestDoneDays.has(c.id));
         const info = document.createElement("div");
         info.className = "bk-card";
-        info.style.marginBottom = "12px";
+        info.style.marginBottom = "10px";
         info.innerHTML = nextC
-          ? `<b>下一场赛事：${nextC.name}</b><div style="font-size:12px;color:#78553b">将在第 ${nextC.day} 营业日开启（当前第 ${engine.day} 天）。先多激活相性家具并研发高分招牌准备夺冠吧！</div>`
-          : `<b>👑 全部 6 场城市甜品大赛已通关！</b>`;
+          ? `<b style="font-size:12.5px">下一场：${nextC.name}</b><div style="font-size:11.5px;color:#685649">第 ${nextC.day} 营业日开启（当前第 ${engine.day} 天）。先布置相性家具并研发招牌。</div>`
+          : `<b style="font-size:12.5px">全部 6 场城市甜品大赛已完成</b>`;
         body.appendChild(info);
       }
 
-      const wallTitle = document.createElement("h4");
-      wallTitle.style.margin = "8px 0";
-      wallTitle.textContent = `🏅 冠军奖杯荣誉墙 (${engine.trophies.length}/6)`;
+      const wallTitle = document.createElement("div");
+      wallTitle.style.cssText = "font-size:12.5px;font-weight:700;margin:6px 0";
+      wallTitle.textContent = `冠军奖杯墙 (${engine.trophies.length}/6)`;
       body.appendChild(wallTitle);
 
       const grid = document.createElement("div");
@@ -1071,8 +1232,8 @@ window.BakeryModule = (() => {
         const card = document.createElement("div");
         card.className = "bk-card" + (tr ? " active-syn" : "");
         card.innerHTML = tr
-          ? `<b>🏆 ${tr.trophyName}</b><div style="font-size:12px;color:#7b5233">${tr.contestName} · ${tr.score} 分</div><div style="font-size:11px;color:#9a7254">参赛招牌：${tr.recipeName}（第 ${tr.day} 天）</div>`
-          : `<b style="color:#a48871">🔒 ${c.trophyName}</b><div style="font-size:11.5px;color:#9d836e">${c.name}（第 ${c.day} 天解锁）</div>`;
+          ? `<b style="font-size:12px">${tr.trophyName}</b><div style="font-size:11px;color:#5e4d40">${tr.contestName} · ${tr.score} 分</div><div style="font-size:10.5px;color:#8c7a6b">${tr.recipeName}</div>`
+          : `<b style="font-size:12px;color:#8c7a6b">${c.trophyName}</b><div style="font-size:11px;color:#8c7a6b">${c.name}（第 ${c.day} 天）</div>`;
         grid.appendChild(card);
       }
       body.appendChild(grid);
@@ -1080,13 +1241,13 @@ window.BakeryModule = (() => {
   }
 
   function openAlbumDrawer(tab = "items") {
-    openDrawer("📚 全图鉴 · 常客 5 级故事册 · 二周目传承", (body) => {
+    openDrawer("图鉴、常客与周目", (body) => {
       const tabs = document.createElement("div");
       tabs.className = "bk-tabs";
       [
-        ["items", `32 美食图鉴 (${engine.discoveredItems.size}/32)`],
-        ["customers", "15 常客与贵宾故事"],
-        ["ngplus", "30 天评星与二周目"],
+        ["items", `美食 (${engine.discoveredItems.size}/32)`],
+        ["customers", "常客 (15)"],
+        ["ngplus", "评星与教程"],
       ].forEach(([id, label]) => {
         const b = document.createElement("button");
         b.className = "bk-tab" + (tab === id ? " active" : "");
@@ -1108,12 +1269,12 @@ window.BakeryModule = (() => {
               <div class="bk-card-row">
                 <canvas class="bk-card-thumb" style="opacity:${seen ? 1 : 0.22};filter:${seen ? "none" : "grayscale(1)"}"></canvas>
                 <div>
-                  <b>${seen ? it.name : "？？？"}</b>
-                  <div style="font-size:11px;color:#826045">${ch.name} · Lv.${it.tier} · 基准 💰${it.price}</div>
+                  <b style="font-size:12px">${seen ? it.name : "未解锁"}</b>
+                  <div style="font-size:10.5px;color:#8c7a6b">${ch.name} · Lv.${it.tier}</div>
                 </div>
               </div>
             `;
-            drawThumb(card.querySelector("canvas"), it.key, 52);
+            drawThumb(card.querySelector("canvas"), it.key, 44);
             grid.appendChild(card);
           }
         }
@@ -1130,11 +1291,11 @@ window.BakeryModule = (() => {
             <div class="bk-card-row">
               <canvas class="bk-card-thumb"></canvas>
               <div>
-                <b>${cust.role === "vip" ? "★ " : ""}${cust.name}</b>
-                <div style="font-size:11px;color:#b45c76;font-weight:700">好感 Lv.${lv}/5（${fav}/500）</div>
+                <b style="font-size:12px">${cust.role === "vip" ? "[贵] " : ""}${cust.name}</b>
+                <div style="font-size:10.5px;color:#b84a39;font-weight:600">好感 Lv.${lv}/5</div>
               </div>
             </div>
-            <div style="font-size:11.5px;color:#6c4c34">${cust.stories[lv - 1]}</div>
+            <div style="font-size:11px;color:#5e4d40">${cust.stories[lv - 1]}</div>
           `;
           drawCharAvatar(card.querySelector("canvas"), cust.id);
           grid.appendChild(card);
@@ -1143,29 +1304,33 @@ window.BakeryModule = (() => {
       } else {
         const rev = engine.computeStarReview();
         const box = document.createElement("div");
-        box.className = "bk-card active-syn";
+        box.className = "bk-card";
         box.innerHTML = `
-          <h4 style="margin:0">🌟 当前店铺综合评星：${"★".repeat(rev.stars)}${"☆".repeat(5 - rev.stars)} · ${rev.title}</h4>
-          <p style="font-size:12.5px;color:#69472e">
-            累计营业 <b>${engine.day}</b> 天 · 累计交单 <b>${engine.totalDelivered}</b> 单 · 已开周目：<b>第 ${engine.ngPlusCount + 1} 周目</b><br/>
-            30 天主线评星后既可无限惬意经营，也可开启<b>开罗式二周目继承</b>（保留全美食图鉴、招牌配方、已解锁主题与大赛奖杯，起步即赠 💰260 与好感基础，极速冲五星！）。
+          <b style="font-size:14px">当前评星：${rev.stars} 星 · ${rev.title}</b>
+          <p style="font-size:12px;color:#5e4d40;line-height:1.55;margin:4px 0 8px">
+            累计营业 ${engine.day} 天，已交付 ${engine.totalDelivered} 单，当前为第 ${engine.ngPlusCount + 1} 周目。30 天评星后可继续无尽经营，或保留全图鉴、招牌与主题开启二周目继承。
           </p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="bk-btn mint" id="bk-endless-go">继续惬意无尽经营</button>
-            <button class="bk-btn pink" id="bk-ngplus-go">✨ 开启开罗式二周目继承</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="bk-btn" id="bk-replay-tut">重看新手教程</button>
+            <button class="bk-btn" id="bk-endless-go">无尽经营</button>
+            <button class="bk-btn accent" id="bk-ngplus-go">开启二周目继承</button>
           </div>
         `;
         body.appendChild(box);
+        document.getElementById("bk-replay-tut").onclick = () => {
+          closeDrawer();
+          startTutorial(true);
+        };
         document.getElementById("bk-endless-go").onclick = () => {
           engine.endlessMode = true;
           closeDrawer();
-          toast("已开启惬意无尽经营模式！");
+          toast("已开启无尽经营模式");
         };
         document.getElementById("bk-ngplus-go").onclick = () => {
           engine.resetNewGame(true);
           saveAndRefresh();
           closeDrawer();
-          toast(`✨ 第 ${engine.ngPlusCount + 1} 周目启程！已继承全部图鉴、招牌与主题！`);
+          toast(`第 ${engine.ngPlusCount + 1} 周目启程，已继承全部图鉴与招牌`);
         };
       }
     });

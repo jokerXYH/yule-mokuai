@@ -9,6 +9,7 @@ window.AppNav = (() => {
     runner: document.getElementById("view-runner"),
     card: document.getElementById("view-card"),
     bakery: document.getElementById("view-bakery"),
+    garden: document.getElementById("view-garden"),
   };
   let cur = "lobby";
 
@@ -46,6 +47,7 @@ window.AppNav = (() => {
     if (cur === "runner") GateRun.stop();
     if (cur === "card") CardGameModule.stop?.();
     if (cur === "bakery") BakeryModule.stop?.();
+    if (cur === "garden") GardenModule.stop?.();
     Object.values(views).forEach((el) => { el.hidden = true; });
     views[target].hidden = false;
     cur = target;
@@ -57,11 +59,13 @@ window.AppNav = (() => {
     if (target === "runner") GateRun.start();
     if (target === "card") CardGameModule.start?.();
     if (target === "bakery") BakeryModule.start?.();
+    if (target === "garden") GardenModule.start?.();
   }
 
   document.addEventListener("pointerdown", () => GameAudio.unlock(), { once: true });
   document.getElementById("open-ring").onclick = () => { GameAudio.select(); show("ring"); };
   document.getElementById("open-runner").onclick = () => show("runner");
+  document.getElementById("open-garden").onclick = () => { GameAudio.stamp(); show("garden"); };
   document.getElementById("open-bakery").onclick = () => { GameAudio.stamp(); show("bakery"); };
   document.getElementById("open-card").onclick = () => { GameAudio.stamp(); show("card"); };
   document.getElementById("open-gems").onclick = () => { GameAudio.select(); show("gems"); };
@@ -86,14 +90,20 @@ window.AppNav = (() => {
   GemsModule.init(openModal, refreshStats);
   ColorBlocksModule.init(openModal, refreshStats);
   CardGameModule.init?.(openModal, refreshStats);
+  GardenModule.init?.(openModal, refreshStats);
   document.getElementById("btn-sound").textContent = GameAudio.isOn() ? "音" : "静";
   refreshStats();
   if (window.CardData?.title) {
     document.getElementById("card-title-lobby").textContent = window.CardData.title;
   }
 
-  if (location.hash === "#ring") queueMicrotask(() => show("ring"));
-  if (location.hash === "#runner") show("runner");
-  if (location.hash === "#bakery") queueMicrotask(() => show("bakery"));
+  function syncHash() {
+    if (location.hash === "#ring") show("ring");
+    else if (location.hash === "#runner") show("runner");
+    else if (location.hash === "#bakery") show("bakery");
+    else if (location.hash === "#garden") show("garden");
+  }
+  window.addEventListener("hashchange", syncHash);
+  if (location.hash) queueMicrotask(syncHash);
   return { home: () => show("lobby"), show, openModal, refreshStats };
 })();

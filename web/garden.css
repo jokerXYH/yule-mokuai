@@ -1,0 +1,297 @@
+/* 《植灵庭院》复古手作横屏庭院样式（与星图游廊宣纸+胡桃木+黄铜美学 100% 统一） */
+.garden-view {
+  max-width: 1080px;
+}
+
+.gd-shell {
+  background: var(--paper-card);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 5px 0 var(--ink);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gd-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.gd-topbar .paper-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.gd-left-group,
+.gd-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gd-select {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--paper-warm);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 4px 8px;
+  box-shadow: 0 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.gd-wave-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 136px;
+}
+.gd-wave-box small {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+.gd-wave-track {
+  height: 9px;
+  border-radius: 99px;
+  background: #dcd1bc;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+}
+.gd-wave-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #52a840, #e5a428, #cf3c2e);
+  transition: width 0.25s ease;
+}
+
+/* 植物种子卡槽 + 阳光罐 + 铲子（零横向滚动条，任何宽屏一屏全显） */
+.gd-deck-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, #5c402c 0%, #442d1e 100%);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: inset 0 2px 0 rgba(255, 232, 186, 0.22);
+}
+
+.gd-sun-bank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 60px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fff6d2 0%, #f5d87e 100%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 #20150d;
+  flex-shrink: 0;
+}
+.gd-sun-bank small {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6c4610;
+}
+.gd-sun-bank b {
+  font-size: 18px;
+  font-weight: 900;
+  color: #2a1808;
+  line-height: 1.1;
+}
+
+.gd-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.gd-card {
+  position: relative;
+  width: 100%;
+  height: 60px;
+  padding: 2px 2px 3px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fbf4e4 0%, #e7d9bc 100%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 #20150d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.gd-card:hover:not(.disabled) {
+  transform: translateY(-2px);
+}
+.gd-card.selected {
+  background: linear-gradient(180deg, #fff5be 0%, #f5cf64 100%);
+  border-color: #b83224;
+  box-shadow: 0 0 0 2.5px #ffd756, 0 3px 0 #20150d;
+  transform: translateY(-3px);
+}
+.gd-card.disabled {
+  filter: grayscale(0.55) brightness(0.82);
+}
+.gd-card.locked {
+  filter: grayscale(0.95) brightness(0.66);
+  opacity: 0.82;
+}
+.gd-card-lock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 18, 14, 0.56);
+  color: #f6e7c4;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  z-index: 3;
+  pointer-events: none;
+}
+.gd-card-lock[hidden] {
+  display: none !important;
+}
+.gd-card-cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0%;
+  background: rgba(24, 20, 18, 0.56);
+  pointer-events: none;
+  z-index: 2;
+}
+.gd-card-icon {
+  width: 48px;
+  height: 36px;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+.gd-card-name {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1;
+}
+.gd-card-cost {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #704408;
+  background: rgba(255, 240, 178, 0.92);
+  padding: 0 3.5px;
+  border-radius: 5px;
+  border: 1px solid rgba(90, 56, 12, 0.35);
+}
+
+.gd-shovel {
+  width: 58px;
+  height: 60px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #e9dfd0 0%, #cbbca4 100%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 #20150d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+.gd-shovel.active {
+  background: linear-gradient(180deg, #ffd0c6 0%, #e56a5a 100%);
+  color: #fffaf0;
+  box-shadow: 0 0 0 2.5px #ff9684, 0 3px 0 #20150d;
+}
+
+.gd-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 13px;
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+  background: #4e8034;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 224, 0.25);
+}
+#garden-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* 动效展台刷怪条 */
+.gd-sandbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: #f5ebd6;
+  border: 2px dashed #9d7a46;
+}
+.gd-sandbox-bar[hidden] {
+  display: none !important;
+}
+.gd-sandbox-bar span {
+  font-size: 12px;
+  font-weight: 800;
+  color: #6b4c1e;
+  margin-right: 4px;
+}
+.gd-sb-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--paper-card);
+  border: 1.8px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.gd-sb-btn.accent {
+  background: var(--ochre-l);
+}
+
+.gd-tip-bar {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--indigo);
+  background: rgba(39, 76, 94, 0.08);
+  border-radius: 9px;
+  padding: 6px 11px;
+  text-align: center;
+}
+
+/* 大厅入口卡片样式 */
+.hero-card.hero-garden {
+  margin-bottom: 12px;
+  background: radial-gradient(circle at 86% 24%, #4f8a42 0%, #244a2a 72%);
+  color: #faf6e8;
+}
+.hero-card.hero-garden p {
+  color: #dcebd4;
+}
+.garden-pill {
+  background: #d88f22 !important;
+  color: #20160a !important;
+}

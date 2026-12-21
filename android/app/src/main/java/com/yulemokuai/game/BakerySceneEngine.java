@@ -277,7 +277,7 @@ public final class BakerySceneEngine {
                         c.expr = 2;
                         c.bubbleText = c.quote;
                         c.bubbleTimer = 2.5f;
-                        spawnParticle(fl.toU, fl.toV, "✨", 0xFFF5B82E);
+                        spawnParticle(fl.toU, fl.toV, "+口碑", 0xFFC9852C);
                         break;
                     }
                 }
@@ -365,9 +365,9 @@ public final class BakerySceneEngine {
                     if (r < 0.28f && !engine.activeSynergies.isEmpty()) {
                         BakeryData.SynergyDef syn = engine.activeSynergies.get(rng.nextInt(engine.activeSynergies.size()));
                         c.expr = 1;
-                        c.bubbleText = "「" + syn.name + "」真治愈！";
+                        c.bubbleText = "「" + syn.name + "」光线真好";
                         c.bubbleTimer = 2.4f;
-                        spawnParticle(c.u, c.v - 0.04f, "♥", 0xFFE85D78);
+                        spawnParticle(c.u, c.v - 0.04f, "好感+", 0xFFC1352B);
                     } else if (r < 0.60f) {
                         c.expr = 0;
                         c.bubbleText = "book".equals(c.idleAct) ? "翻几页旧书真惬意"
@@ -388,14 +388,14 @@ public final class BakerySceneEngine {
                     if (c.eatBitesLeft == 2) {
                         if (tp != null) tp.stage = 1;
                         c.expr = 1; c.stateTimer = 1.5f;
-                        spawnParticle(c.u, c.v - 0.04f, "♥", 0xFFE85D78);
+                        spawnParticle(c.u, c.v - 0.04f, "美味", 0xFFC1352B);
                     } else if (c.eatBitesLeft == 1) {
                         if (tp != null) tp.stage = 2;
                         c.expr = 2; c.stateTimer = 1.6f;
-                        if ("camera".equals(c.idleAct)) { cameraFlash = 1.0f; c.bubbleText = "咔嚓！五星打卡！"; }
-                        else c.bubbleText = "太幸福啦♥";
+                        if ("camera".equals(c.idleAct)) { cameraFlash = 1.0f; c.bubbleText = "咔嚓，光线正好"; }
+                        else c.bubbleText = "甜度刚刚好，很满足";
                         c.bubbleTimer = 2.2f;
-                        spawnParticle(c.u, c.v - 0.05f, "+金币", 0xFFD68A1E);
+                        spawnParticle(c.u, c.v - 0.05f, "+金币", 0xFFC9852C);
                     } else {
                         if (c.seatId != null) { seatRes.remove(c.seatId); tablePlates.remove(c.seatId); }
                         c.state = "leave";
@@ -565,9 +565,9 @@ public final class BakerySceneEngine {
                     float jx = d.x + 28f * unitScale, jy = d.oy - sz * 0.46f;
                     atlas.drawFrameSimple(canvas, "prop_tip_jar", jx, jy, 42f * unitScale);
                     if (engine.tipJarCoins > 0) {
-                        textPaint.setColor(0xFF6B3A12);
-                        textPaint.setTextSize(12f * unitScale);
-                        canvas.drawText("💰" + engine.tipJarCoins, jx, jy - 18f * unitScale, textPaint);
+                        textPaint.setColor(0xFF4A2E14);
+                        textPaint.setTextSize(11.5f * unitScale);
+                        canvas.drawText("小费 " + engine.tipJarCoins, jx, jy - 18f * unitScale, textPaint);
                         tipJarHit.set(jx - 32f * unitScale, jy - 32f * unitScale, jx + 32f * unitScale, jy + 32f * unitScale);
                     }
                 } else if ("rd_table".equals(f.id)) {

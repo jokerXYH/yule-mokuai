@@ -73,6 +73,21 @@ public final class GamePrefs {
         sp.edit().putInt("gate_up_" + key, getGateUpgrade(key) + 1).apply();
     }
 
+    // 《植灵庭院》两章 6 关渐进解锁、血条开关与无尽最高波存档
+    public int getGardenCleared() { return Math.max(0, Math.min(6, sp.getInt("garden_cleared", 0))); }
+    public void setGardenCleared(int stage) {
+        if (stage > getGardenCleared()) sp.edit().putInt("garden_cleared", Math.min(6, stage)).apply();
+    }
+    public void resetGardenCleared() { sp.edit().putInt("garden_cleared", 0).apply(); }
+    public boolean isGardenUnlockAll() { return sp.getBoolean("garden_unlock_all", false); }
+    public void setGardenUnlockAll(boolean v) { sp.edit().putBoolean("garden_unlock_all", v).apply(); }
+    public boolean isGardenHpBarOn() { return sp.getBoolean("garden_hpbar", false); }
+    public void setGardenHpBarOn(boolean v) { sp.edit().putBoolean("garden_hpbar", v).apply(); }
+    public int getGardenEndlessBest() { return Math.max(0, sp.getInt("garden_endless_best", 0)); }
+    public void updateGardenEndlessBest(int wave) {
+        if (wave > getGardenEndlessBest()) sp.edit().putInt("garden_endless_best", wave).apply();
+    }
+
     public String getPlayerName() {
         String n = sp.getString("player_name", "星图旅人");
         if (n == null || n.trim().isEmpty()) return "星图旅人";

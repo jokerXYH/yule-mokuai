@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="ring.css" />
   <link rel="stylesheet" href="bakery.css" />
+  <link rel="stylesheet" href="garden.css?v=3.1.0" />
 </head>
 <body>
   <div id="bg-dust"></div>
@@ -21,7 +22,7 @@
         <img class="brand-emblem" src="assets/icon_192.png" alt="星图游廊" />
         <div>
           <h1>星图游廊</h1>
-          <small>原生安卓 v2.6.0 · 深空与治愈双艺预览</small>
+          <small>原生安卓 v2.7.0 · 奇植塔防与深空治愈预览</small>
         </div>
       </div>
       <div class="header-actions">
@@ -32,11 +33,23 @@
 
     <div class="notice-bar">最终交付为原生 Android APK（零 WebView），此处提供 1:1 规则、美术与特效网页预览。</div>
 
+    <div class="hero-card hero-garden" id="open-garden">
+      <div class="hero-left">
+        <span class="tag-pill garden-pill">横屏 · 四流派奇植塔防</span>
+        <h2>植灵庭院 · 奇植合演</h2>
+        <p>古风悬灯 / 魔法风铃 / 科技电弧闪电链 / 龙首喷焰<br/>经典萌眼追踪 · 真丧尸蹒跚拖步与物理拆件</p>
+        <button class="cta-btn">守卫奇园 ▸</button>
+      </div>
+      <div class="hero-fan bakery-fan" aria-hidden="true">
+        <img class="hero-emblem bakery-emblem" src="assets/emblem_garden.png?v=3.0.0" alt="植灵庭院" />
+      </div>
+    </div>
+
     <div class="hero-card hero-bakery" id="open-bakery">
       <div class="hero-left">
-        <span class="tag-pill bakery-pill">竖屏 · 2.5D 治愈经营 × 合成</span>
+        <span class="tag-pill bakery-pill">竖屏 · 甜品经营</span>
         <h2>梦想甜品屋</h2>
-        <p>单手大格 7×7 合成 · 顶部 3D 实景一键展开巡店<br/>20 位活人角色 · 实体保鲜冷柜 · 开罗相性与研发</p>
+        <p>微缩立体甜品屋 · 单手大格备料合成<br/>二十位常客 · 开罗相性 · 招牌研发</p>
         <button class="cta-btn">开业迎客 ▸</button>
       </div>
       <div class="hero-fan bakery-fan" aria-hidden="true">
@@ -48,7 +61,7 @@
       <div class="hero-left">
         <span class="tag-pill">横屏 · 四舰局</span>
         <h2 id="card-title-lobby">星海四舰</h2>
-        <p>旗舰·叛军·独行客 · 十艘特性战舰<br/>一分钟直观上手 · 复古星图与多层次特效</p>
+        <p>旗舰·叛军·独行客 · 十艘特性战舰<br/>万局平衡调优 · 硬件加色辉光特效</p>
         <button class="cta-btn">启航对弈 ▸</button>
       </div>
       <div class="hero-fan" aria-hidden="true">
@@ -163,52 +176,52 @@
     </div>
   </section>
 
-  <!-- 梦想甜品屋（手机竖屏单手旗舰：顶部 16:9 2.5D 实景支持一键展开巡店 + 中部满宽大格 7×7 合成盘 + 底部冷柜/回收桶/拇指功能栏） -->
+  <!-- 梦想甜品屋（宣纸手作竖屏单手旗舰 · 零 Emoji · 双端 1:1 统一排版） -->
   <section id="view-bakery" class="view" hidden>
     <div class="bk-phone-shell" id="bk-phone-shell">
       <header class="bk-topbar">
-        <button class="bk-btn bk-btn-back" data-back>‹</button>
+        <button class="bk-btn bk-btn-back" data-back aria-label="返回大厅">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
         <div class="bk-stat-strip">
-          <span class="bk-pill" id="bk-day-pill">D1 ☀</span>
-          <span class="bk-pill gold" id="bk-coin-pill">💰120</span>
-          <span class="bk-pill" id="bk-rep-pill">★10</span>
-          <span class="bk-pill energy" id="bk-energy-pill">⚡100</span>
+          <span class="bk-stat" id="bk-day-pill">第1天 晨</span>
+          <span class="bk-stat"><svg class="bk-ico sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h5M9.5 13.5h5"/></svg><b id="bk-coin-val">120</b></span>
+          <span class="bk-stat"><svg class="bk-ico sm" viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .8-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.3-4.2 6-.8z"/></svg><b id="bk-rep-val">10</b></span>
+          <span class="bk-stat"><svg class="bk-ico sm" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><b id="bk-energy-val">100</b></span>
         </div>
-        <button class="bk-btn primary" id="bk-btn-tour">🔍巡店</button>
+        <button class="bk-btn accent" id="bk-btn-tour">
+          <svg class="bk-ico sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <span id="bk-tour-label">巡店</span>
+        </button>
       </header>
 
-      <!-- 上区：16:9 2.5D 立体实景甜品屋（常态 27% 屏高，一键展开 68% 全景巡店） -->
+      <!-- 上区：16:9 2.5D 立体实景甜品屋（常态 ~25% 屏高，一键展开全景巡店） -->
       <div class="bk-stage-wrap" id="bk-stage-wrap">
         <canvas id="bk-scene-canvas"></canvas>
         <div class="bk-scene-hud-top">
-          <span class="bk-scene-tag" id="bk-stage-badge">🏠 奶油法式 · 阶段1/4</span>
-          <span class="bk-scene-tag" id="bk-syn-badge">✨ 相性 1/18</span>
-          <span class="bk-scene-tag weather" id="bk-weather-pill">☀ 暖阳晨光</span>
+          <span class="bk-scene-tag" id="bk-stage-badge">奶油法式 · 相性 1/18</span>
+          <span class="bk-scene-tag" id="bk-weather-pill">暖阳晨光</span>
         </div>
         <div class="bk-scene-hud-bottom">
-          <span class="bk-scene-hint" id="bk-scene-hint">拖拽巡店 · 点小费罐收金币</span>
-          <button class="bk-tour-chip" id="bk-tour-chip">⤢ 展开巡店</button>
+          <span class="bk-scene-hint" id="bk-scene-hint">轻滑巡店 · 点小费罐收金币</span>
+          <button class="bk-tour-chip" id="bk-tour-chip">展开巡店</button>
         </div>
         <div class="bk-toast" id="bk-toast"></div>
       </div>
 
-      <!-- 合成主工作区（展开巡店时自动折叠让出全景视野） -->
+      <!-- 合成主工作区 -->
       <div class="bk-play-body" id="bk-play-body">
-        <!-- 紧凑 3 列订单横条 -->
         <div class="bk-orders" id="bk-orders"></div>
 
-        <!-- 极简动态选中操作条（仅选中物品或有提示时占 24px） -->
         <div class="bk-sel-bar" id="bk-sel-bar">
-          <span>点设备出料 · 同级二合一 · 拖入冷柜 · 长按锁</span>
+          <span>点设备出料，同级二合一升级，长按棋子上锁</span>
         </div>
 
-        <!-- 满宽大格子 7×7 合成盘（390px 屏每格 >52px，拇指零误触） -->
         <div class="bk-board-wrap">
           <canvas id="bk-board-canvas" width="560" height="560"></canvas>
-          <button class="bk-overflow-pill" id="bk-overflow-btn" hidden>🫧 溢出暂存</button>
+          <button class="bk-overflow-pill" id="bk-overflow-btn" hidden>暂存气泡</button>
         </div>
 
-        <!-- 实体保鲜冷柜抽屉槽 + 脚踏回收桶(5秒撤销) -->
         <div class="bk-dock">
           <div class="bk-fridge-dock" id="bk-fridge-dock">
             <canvas class="bk-fridge-icon" id="bk-fridge-icon"></canvas>
@@ -217,30 +230,127 @@
           </div>
           <div class="bk-trash-dock" id="bk-trash-dock">
             <canvas id="bk-trash-canvas"></canvas>
-            <span class="bk-trash-label">回收5s</span>
-            <div class="bk-undo-badge" id="bk-undo-badge" hidden>↩撤销</div>
+            <span class="bk-trash-label">回收 5s</span>
+            <div class="bk-undo-badge" id="bk-undo-badge" hidden>撤回</div>
           </div>
         </div>
       </div>
 
-      <!-- 底部拇指功能导航栏（单手轻松点按全部深度系统） -->
+      <!-- 底部 6 键手作线框导航栏（双端顺序、文案、线框图标 1:1 一致） -->
       <nav class="bk-bottom-nav">
-        <button class="bk-nav-btn mint" id="bk-btn-tea"><span>🍵</span><small>早茶</small></button>
-        <button class="bk-nav-btn primary" id="bk-btn-nextday"><span>🌙</span><small>次日</small></button>
-        <button class="bk-nav-btn" id="bk-btn-decor"><span>🏡</span><small>装修</small></button>
-        <button class="bk-nav-btn" id="bk-btn-rd"><span>🧪</span><small>研发</small></button>
-        <button class="bk-nav-btn" id="bk-btn-contest"><span>🏆</span><small>大赛</small></button>
-        <button class="bk-nav-btn" id="bk-btn-album"><span>📚</span><small>图鉴</small></button>
+        <button class="bk-nav-btn" id="bk-btn-tea">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5v-5z"/><path d="M16 11h2a2 2 0 0 1 0 4h-2"/><path d="M8 6c0-1.2 1-1.6 1-2.6M12 6c0-1.2 1-1.6 1-2.6"/></svg>
+          <small>早茶</small>
+        </button>
+        <button class="bk-nav-btn accent" id="bk-btn-nextday">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>
+          <small>次日</small>
+        </button>
+        <button class="bk-nav-btn" id="bk-btn-decor">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg>
+          <small>装修</small>
+        </button>
+        <button class="bk-nav-btn" id="bk-btn-rd">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M9 3h6M10 3v5.5L5.2 17.8A2 2 0 0 0 7 20.5h10a2 2 0 0 0 1.8-2.7L14 8.5V3"/><path d="M7.5 15h9"/></svg>
+          <small>研发</small>
+        </button>
+        <button class="bk-nav-btn" id="bk-btn-contest">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a2 2 0 0 0 0 4h3M16 6h3a2 2 0 0 1 0 4h-3"/><path d="M12 13v4M8 20h8"/></svg>
+          <small id="bk-contest-lbl">大赛</small>
+        </button>
+        <button class="bk-nav-btn" id="bk-btn-album">
+          <svg class="bk-ico" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M8 7h8M8 11h6"/></svg>
+          <small>图鉴</small>
+        </button>
       </nav>
+
+      <!-- 5 步实操互动新手教程浮层（带聚光灯高亮与随时跳过） -->
+      <div class="bk-tut-layer" id="bk-tut-layer" hidden>
+        <div class="bk-tut-spot" id="bk-tut-spot"></div>
+        <div class="bk-tut-card" id="bk-tut-card">
+          <div class="bk-tut-head">
+            <canvas class="bk-tut-avatar" id="bk-tut-avatar"></canvas>
+            <div class="bk-tut-title-wrap">
+              <span class="bk-tut-step" id="bk-tut-step">新手引导 · 1/5</span>
+              <h4 id="bk-tut-title">轻点石窑烤箱出料</h4>
+            </div>
+            <button class="bk-tut-skip" id="bk-tut-skip">跳过教程</button>
+          </div>
+          <p class="bk-tut-desc" id="bk-tut-desc"></p>
+          <div class="bk-tut-foot">
+            <span class="bk-tut-hint" id="bk-tut-hint">请按高亮区域操作</span>
+            <button class="bk-btn accent" id="bk-tut-next" hidden>下一步</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="bk-drawer-backdrop" id="bk-drawer-backdrop" hidden>
       <div class="bk-drawer">
         <div class="bk-drawer-head">
           <h3 id="bk-drawer-title">梦想甜品屋</h3>
-          <button class="bk-btn" id="bk-drawer-close">✕ 关闭</button>
+          <button class="bk-btn" id="bk-drawer-close">关闭</button>
         </div>
         <div class="bk-drawer-body" id="bk-drawer-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 植灵庭院（类 PvZ × 杂交进化 · 分段骨骼步态与受击物理塔防） -->
+  <section id="view-garden" class="view garden-view" hidden>
+    <div class="gd-shell">
+      <div class="gd-topbar">
+        <div class="gd-left-group">
+          <button class="paper-btn" data-back>‹ 大厅</button>
+          <select id="gd-level-sel" class="gd-select" aria-label="关卡选择">
+            <option value="1">第一幕 · 晨露奇园</option>
+            <option value="2">第二幕 · 铁伞与蒸汽</option>
+            <option value="3">第三幕 · 发条决战</option>
+            <option value="4">无尽奇园 · 极限合演</option>
+          </select>
+          <div class="gd-wave-box">
+            <small id="gd-wave-text">波次 0/9 · 击退 0</small>
+            <div class="gd-wave-track"><div class="gd-wave-fill" id="gd-wave-fill"></div></div>
+          </div>
+        </div>
+        <div class="gd-right-group">
+          <button class="paper-btn" id="gd-hpbar">血条·关</button>
+          <button class="paper-btn" id="gd-recipes">图鉴/解锁</button>
+          <button class="paper-btn gold" id="gd-showcase">动效展台</button>
+          <button class="paper-btn" id="gd-speed">1.0× 常速</button>
+          <button class="paper-btn" id="gd-restart">重开</button>
+        </div>
+      </div>
+
+      <div class="gd-deck-bar">
+        <div class="gd-sun-bank">
+          <small>星露</small>
+          <b id="gd-sun-val">150</b>
+        </div>
+        <div class="gd-cards" id="gd-cards"></div>
+        <button class="gd-shovel" id="gd-shovel" title="铲除植物">
+          <span>铲</span>
+          <small>拔除</small>
+        </button>
+      </div>
+
+      <div class="gd-stage">
+        <canvas id="garden-canvas" width="1280" height="720"></canvas>
+      </div>
+
+      <div class="gd-sandbox-bar" id="gd-sandbox-bar" hidden>
+        <span>刷怪检阅：</span>
+        <button class="gd-sb-btn" data-spawn="basic">+ 草帽园丁僵</button>
+        <button class="gd-sb-btn" data-spawn="conehead">+ 长草陶盆僵</button>
+        <button class="gd-sb-btn" data-spawn="buckethead">+ 铜壶蒸汽僵</button>
+        <button class="gd-sb-btn" data-spawn="newspaper">+ 快报狂奔僵</button>
+        <button class="gd-sb-btn" data-spawn="screendoor">+ 铁骨伞盾僵</button>
+        <button class="gd-sb-btn" data-spawn="football">+ 发条重锤精英</button>
+        <button class="gd-sb-btn accent" id="gd-sb-demo">重置全阵容展台</button>
+      </div>
+
+      <div class="gd-tip-bar" id="gd-tip-bar">
+        试把弹丸芽叠种在灯笼葵上融合「提灯连弹葵」，或叠在苔藓盾上进化「浮光荆棘盾」！
       </div>
     </div>
   </section>
@@ -270,6 +380,9 @@
   <script src="bakery_engine.js"></script>
   <script src="bakery_scene.js"></script>
   <script src="bakery_game.js"></script>
-  <script src="app.js"></script>
+  <script src="garden_data.js?v=3.1.0"></script>
+  <script src="garden_rig.js?v=3.1.0"></script>
+  <script src="garden_game.js?v=3.1.0"></script>
+  <script src="app.js?v=3.1.0"></script>
 </body>
 </html>

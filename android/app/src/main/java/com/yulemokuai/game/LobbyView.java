@@ -32,6 +32,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final BitmapShader paperShader;
     private final Bitmap emblemCard;
     private final Bitmap emblemBakery;
+    private final Bitmap emblemGarden;
     private final Bitmap emblemGems;
     private final Bitmap emblemColor, emblemRing, emblemGate;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -39,6 +40,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final Paint paperPaint = new Paint();
 
     private final RectF runnerRect = new RectF(), ringRect = new RectF();
+    private final RectF gardenRect = new RectF();
     private final RectF bakeryRect = new RectF();
     private final RectF cardRect = new RectF();
     private final RectF gemsRect = new RectF();
@@ -56,8 +58,8 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     private final float[] dustS = new float[20];
     private final float[] dustV = new float[20];
 
-    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about,7=runner,8=ring,9=bakery
-    private final float[] pressAnim = new float[10];
+    private int pressedId = -1; // 0=card,1=gems,2=color,3=sound,4=haptic,5=update,6=about,7=runner,8=ring,9=bakery,10=garden
+    private final float[] pressAnim = new float[11];
     private boolean showAbout = false;
     private boolean updateAvailable = false;
     private String latestVersion = "";
@@ -76,6 +78,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         paperPaint.setShader(paperShader);
         emblemCard = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_card);
         emblemBakery = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_bakery);
+        emblemGarden = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_garden);
         emblemRing = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_ring);
         emblemGate = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gate);
         emblemGems = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.emblem_gems);
@@ -129,23 +132,25 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         btnHaptic.set(btnUpdate.left - gap - iconSz, headerTop, btnUpdate.left - gap, headerTop + iconSz);
         btnSound.set(btnHaptic.left - gap - iconSz, headerTop, btnHaptic.left - gap, headerTop + iconSz);
 
-        float contentTop = headerTop + iconSz + 16f * dp;
-        float availH = h - contentTop - Math.max(bottomInset, 14f * dp) - 134f * dp;
-        float bakeryH = Math.min(availH * 0.25f, Math.max(106f * dp, w * 0.30f));
-        bakeryRect.set(pad, contentTop, w - pad, contentTop + bakeryH);
+        float contentTop = headerTop + iconSz + 10f * dp;
+        float footReserve = Math.max(bottomInset, 10f * dp) + 28f * dp;
+        float totalAvail = h - contentTop - footReserve;
+        float smallH = Math.min(68f * dp, Math.max(58f * dp, totalAvail * 0.105f));
+        float subH = Math.min(132f * dp, Math.max(108f * dp, totalAvail * 0.215f));
+        // 三张主旗舰等高大卡（植灵庭院 / 梦想甜品屋 / 星海四舰）严丝合缝一屏展示！
+        float triHeroAvail = totalAvail - subH - smallH - 36f * dp;
+        float heroH = Math.max(104f * dp, Math.min(144f * dp, (triHeroAvail - 16f * dp) / 3f));
 
-        float cardTop = bakeryRect.bottom + 12f * dp;
-        float heroH = Math.min((availH - bakeryH - 12f * dp) * 0.48f, Math.max(154f * dp, w * 0.45f));
-        cardRect.set(pad, cardTop, w - pad, cardTop + heroH);
+        gardenRect.set(pad, contentTop, w - pad, contentTop + heroH);
+        bakeryRect.set(pad, gardenRect.bottom + 8f * dp, w - pad, gardenRect.bottom + 8f * dp + heroH);
+        cardRect.set(pad, bakeryRect.bottom + 8f * dp, w - pad, bakeryRect.bottom + 8f * dp + heroH);
 
-        float rowTop = cardRect.bottom + 12f * dp;
-        float subH = Math.min(availH - bakeryH - heroH - 24f * dp, Math.max(166f * dp, w * 0.46f));
-        float halfW = (w - pad * 2f - 14f * dp) / 2f;
+        float rowTop = cardRect.bottom + 10f * dp;
+        float halfW = (w - pad * 2f - 10f * dp) / 2f;
         gemsRect.set(pad, rowTop, pad + halfW, rowTop + subH);
-        colorRect.set(gemsRect.right + 14f * dp, rowTop, w - pad, rowTop + subH);
+        colorRect.set(gemsRect.right + 10f * dp, rowTop, w - pad, rowTop + subH);
 
-        float smallTop = gemsRect.bottom + 14f * dp;
-        float smallH = Math.min(88f * dp, Math.max(70f * dp, h - Math.max(bottomInset, 14f * dp) - 44f * dp - smallTop));
+        float smallTop = gemsRect.bottom + 10f * dp;
         runnerRect.set(pad, smallTop, gemsRect.right, smallTop + smallH);
         ringRect.set(colorRect.left, smallTop, w - pad, smallTop + smallH);
         float mw = Math.min(w - 36f * dp, 344f * dp);
@@ -241,7 +246,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         p.setTextSize(10.5f * dp);
         String subVer = updateAvailable && !latestVersion.isEmpty()
             ? "v" + BuildConfig.VERSION_NAME + " · 有新版 v" + latestVersion
-            : "星图六艺 · v" + BuildConfig.VERSION_NAME;
+            : "星图七艺 · v" + BuildConfig.VERSION_NAME;
         c.drawText(subVer, 61f * dp, headerMid + 16f * dp, p);
 
         drawIconBtn(c, btnSound, prefs.isSoundOn() ? "音" : "静", prefs.isSoundOn() ? UiUtil.PAPER_CARD : UiUtil.PAPER_WARM, pressAnim[3], dp, false);
@@ -249,12 +254,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         drawIconBtn(c, btnUpdate, "更", updateAvailable ? UiUtil.OCHRE_LIGHT : UiUtil.PAPER_CARD, pressAnim[5], dp, updateAvailable);
         drawIconBtn(c, btnAbout, "记", UiUtil.PAPER_CARD, pressAnim[6], dp, false);
 
-        // 竖屏单手旗舰：梦想甜品屋（2.5D 治愈经营 × 备料合成）
-        drawSmallGame(c, bakeryRect, emblemBakery, "梦想甜品屋", "单手竖屏 · 实景经营 × 合成",
-            "竖屏 · 展开巡店 & 开罗相性",
-            0xFFF7E5CE, 0xFFEBD0B0, 0xFF7C431C, pressAnim[9], dp, 1.4f);
-        // 双横屏旗舰二：横屏四人策略卡牌
-        drawHeroCard(c, cardRect, pressAnim[0], Math.min(dp, cardRect.height()/210f));
+        // 三旗舰等高大卡（植灵庭院 / 梦想甜品屋 / 星海四舰）
+        float heroScale = Math.min(dp, gardenRect.height() / 168f);
+        drawGardenHeroCard(c, gardenRect, pressAnim[10], heroScale);
+        drawBakeryHeroCard(c, bakeryRect, pressAnim[9], heroScale);
+        drawHeroCard(c, cardRect, pressAnim[0], heroScale);
         // 副卡左：双模式琉璃消消
         drawGemsCard(c, gemsRect, pressAnim[1], Math.min(dp, gemsRect.height()/208f));
         // 副卡右：窑彩辨色
@@ -294,11 +298,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
             p.setColor(UiUtil.INK_SOFT);
             p.setTextSize(12.5f * dp);
             String[] lines = {
+                "• 植灵庭院：四流派原创奇植杂交塔防 · 萌眼步态与无尽赐福",
                 "• 梦想甜品屋：2.5D 微缩甜品屋竖屏经营 × 7×7 备料合成",
                 "• 星海四舰：横屏四人身份战舰卡牌，万局平衡调优",
                 "• 琉璃消消：闯关 / 真·无尽 / 1分钟竞速与每日挑战榜",
-                "• 窑彩辨色：釉面瓷砖质感，科学色差与复盘标尺",
-                "• 星环棋：双难度对弈　·　跃门突击：兵团射门爽游",
+                "• 窑彩辨色：釉面瓷砖 · 星环棋 · 跃门突击",
                 "• 自动更新：进入游戏自动检测推荐，覆盖保留战绩"
             };
             float ly = modalRect.top + 78f * dp;
@@ -386,13 +390,132 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         }
     }
 
-    private void drawHeroCard(Canvas c, RectF r, float press, float dp) {
-        float off = 6f * dp;
+    /** 新增旗舰大卡：《植灵庭院 · 奇植合演》（深林翡翠 + 暖金徽章，与双旗舰严格同规格） */
+    private void drawGardenHeroCard(Canvas c, RectF r, float press, float dp) {
+        float off = 5.5f * dp;
         float dy = press * off * 0.7f;
         RectF sr = new RectF(r.left, r.top + dy, r.right, r.bottom + dy);
-        float rad = 20f * dp;
+        float rad = 18f * dp;
 
-        UiUtil.drawPaperCard(c, sr, rad, 0xFF142034, UiUtil.INK, 2.8f * dp, Math.max(0f, off - dy), p);
+        UiUtil.drawPaperCard(c, sr, rad, 0xFF23492B, UiUtil.INK, 2.5f * dp, Math.max(0f, off - dy), p);
+        c.save();
+        Path clip = new Path();
+        clip.addRoundRect(sr, rad, rad, Path.Direction.CW);
+        c.clipPath(clip);
+
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF3B7642);
+        c.drawCircle(sr.right - 34f * dp, sr.top + 38f * dp, sr.height() * 0.80f, p);
+        p.setColor(0x28F3C86A);
+        c.drawCircle(sr.right - 74f * dp, sr.centerY(), sr.height() * 0.44f, p);
+
+        float bob = (float) Math.sin(time * 2.1f + 0.5f) * 2.5f * dp;
+        float baseCx = sr.right - 74f * dp, baseCy = sr.centerY();
+        if (emblemGarden != null) {
+            float embSz = Math.min(108f * dp, sr.height() * 0.72f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x360C1E10);
+            c.drawCircle(baseCx, baseCy + bob + 4f * dp, embSz * 0.46f, p);
+            drawBitmapCentered(c, emblemGarden, baseCx, baseCy + bob, embSz);
+        }
+
+        float tx = sr.left + 18f * dp;
+        RectF badge = new RectF(tx, sr.top + 14f * dp, tx + 108f * dp, sr.top + 36f * dp);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFD88F22);
+        c.drawRoundRect(badge, 6f * dp, 6f * dp, p);
+        p.setColor(0xFF20160A);
+        p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(11f * dp);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText("横屏 · 原创杂交塔防", badge.centerX(), badge.centerY() - (fm.ascent + fm.descent) / 2f, p);
+
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTypeface(UiUtil.serifBold());
+        p.setColor(0xFFFAF6E8);
+        p.setTextSize(25f * dp);
+        c.drawText("植灵庭院", tx, sr.top + 72f * dp, p);
+
+        p.setTypeface(UiUtil.sansBold());
+        p.setColor(0xFFDCEBD4);
+        p.setTextSize(11.5f * dp);
+        c.drawText("四流派奇植杂交 · 闪电链与龙息喷焰", tx, sr.top + 94f * dp, p);
+        c.drawText("两章 6 关渐进解锁 · 无尽三选一赐福", tx, sr.top + 111f * dp, p);
+
+        RectF play = new RectF(tx, sr.bottom - 44f * dp, tx + 106f * dp, sr.bottom - 13f * dp);
+        UiUtil.drawButton(c, play, "守卫奇园 ▸", UiUtil.OCHRE_LIGHT, UiUtil.INK, 2f * dp, 3f * dp, press * 0.4f, p, 12.5f * dp);
+        c.restore();
+    }
+
+    /** 与星海四舰 drawHeroCard 严格同规格、同比例的暖象牙手作大卡 */
+    private void drawBakeryHeroCard(Canvas c, RectF r, float press, float dp) {
+        float off = 5.5f * dp;
+        float dy = press * off * 0.7f;
+        RectF sr = new RectF(r.left, r.top + dy, r.right, r.bottom + dy);
+        float rad = 18f * dp;
+
+        UiUtil.drawPaperCard(c, sr, rad, 0xFFF3E7D4, UiUtil.INK, 2.5f * dp, Math.max(0f, off - dy), p);
+        c.save();
+        Path clip = new Path();
+        clip.addRoundRect(sr, rad, rad, Path.Direction.CW);
+        c.clipPath(clip);
+
+        // 柔和烘焙纸暖光晕（与星海四舰星云晕对称呼应）
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFAF3E6);
+        c.drawCircle(sr.right - 34f * dp, sr.top + 38f * dp, sr.height() * 0.80f, p);
+        p.setColor(0x1CD18F2A);
+        c.drawCircle(sr.right - 74f * dp, sr.centerY(), sr.height() * 0.44f, p);
+
+        // 右侧主徽章（与星海四舰徽章同心、同尺寸）
+        float bob = (float) Math.sin(time * 2.0f + 1.2f) * 2.5f * dp;
+        float baseCx = sr.right - 74f * dp, baseCy = sr.centerY();
+        if (emblemBakery != null) {
+            float embSz = Math.min(108f * dp, sr.height() * 0.72f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x22201B18);
+            c.drawCircle(baseCx, baseCy + bob + 4f * dp, embSz * 0.46f, p);
+            drawBitmapCentered(c, emblemBakery, baseCx, baseCy + bob, embSz);
+        }
+
+        // 左侧标题、两行说明与实体按钮（与星海四舰左栏坐标 1:1 严格一致）
+        float tx = sr.left + 18f * dp;
+        RectF badge = new RectF(tx, sr.top + 14f * dp, tx + 96f * dp, sr.top + 36f * dp);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFB84A39);
+        c.drawRoundRect(badge, 6f * dp, 6f * dp, p);
+        p.setColor(UiUtil.PAPER_CARD);
+        p.setTypeface(UiUtil.sansBold());
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(11f * dp);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText("竖屏 · 甜品经营", badge.centerX(), badge.centerY() - (fm.ascent + fm.descent) / 2f, p);
+
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTypeface(UiUtil.serifBold());
+        p.setColor(UiUtil.INK);
+        p.setTextSize(26f * dp);
+        c.drawText("梦想甜品屋", tx, sr.top + 72f * dp, p);
+
+        p.setTypeface(UiUtil.sansBold());
+        p.setColor(0xFF644D3B);
+        p.setTextSize(11.5f * dp);
+        c.drawText("微缩立体甜品屋 · 单手大格合成", tx, sr.top + 94f * dp, p);
+        c.drawText("二十位常客 · 开罗相性 · 招牌研发", tx, sr.top + 111f * dp, p);
+
+        RectF play = new RectF(tx, sr.bottom - 44f * dp, tx + 106f * dp, sr.bottom - 13f * dp);
+        UiUtil.drawButton(c, play, "开业迎客 ▸", UiUtil.OCHRE_LIGHT, UiUtil.INK, 2f * dp, 3f * dp, press * 0.4f, p, 12.5f * dp);
+        c.restore();
+    }
+
+    private void drawHeroCard(Canvas c, RectF r, float press, float dp) {
+        float off = 5.5f * dp;
+        float dy = press * off * 0.7f;
+        RectF sr = new RectF(r.left, r.top + dy, r.right, r.bottom + dy);
+        float rad = 18f * dp;
+
+        UiUtil.drawPaperCard(c, sr, rad, 0xFF142034, UiUtil.INK, 2.5f * dp, Math.max(0f, off - dy), p);
         c.save();
         Path clip = new Path();
         clip.addRoundRect(sr, rad, rad, Path.Direction.CW);
@@ -401,51 +524,51 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
         // 深空星云晕与蚀刻轨迹环
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFF1E324D);
-        c.drawCircle(sr.right - 26f * dp, sr.top + 38f * dp, sr.height() * 0.85f, p);
+        c.drawCircle(sr.right - 34f * dp, sr.top + 38f * dp, sr.height() * 0.80f, p);
         p.setColor(0x28D18F2A);
-        c.drawCircle(sr.right - 74f * dp, sr.centerY(), sr.height() * 0.45f, p);
+        c.drawCircle(sr.right - 74f * dp, sr.centerY(), sr.height() * 0.44f, p);
 
         // 右侧装饰：高清复古星盘战舰主徽章 + 两张轻巧错落指令牌
-        float bob = (float) Math.sin(time * 2.1f) * 3.5f * dp;
-        float baseCx = sr.right - 82f * dp, baseCy = sr.centerY() + 2f * dp;
-        float cw = 54f * dp, ch = 78f * dp;
-        drawMiniDeckCard(c, baseCx - 38f * dp, baseCy + 20f * dp + bob * 0.5f, cw, ch, -18f, "盾", "挡", 0xFF367696, dp);
-        drawMiniDeckCard(c, baseCx + 38f * dp, baseCy + 22f * dp - bob * 0.6f, cw, ch, 17f, "炮", "击", 0xFFC24436, dp);
+        float bob = (float) Math.sin(time * 2.1f) * 2.5f * dp;
+        float baseCx = sr.right - 74f * dp, baseCy = sr.centerY();
+        float cw = 46f * dp, ch = 66f * dp;
+        drawMiniDeckCard(c, baseCx - 32f * dp, baseCy + 16f * dp + bob * 0.5f, cw, ch, -18f, "盾", "挡", 0xFF367696, dp);
+        drawMiniDeckCard(c, baseCx + 32f * dp, baseCy + 18f * dp - bob * 0.6f, cw, ch, 17f, "炮", "击", 0xFFC24436, dp);
         if (emblemCard != null) {
-            float embSz = Math.min(112f * dp, sr.height() * 0.54f);
+            float embSz = Math.min(96f * dp, sr.height() * 0.62f);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0x44060D1A);
-            c.drawCircle(baseCx, baseCy - 4f * dp + bob + 5f * dp, embSz * 0.49f, p);
-            drawBitmapCentered(c, emblemCard, baseCx, baseCy - 6f * dp + bob, embSz);
+            c.drawCircle(baseCx, baseCy - 2f * dp + bob + 4f * dp, embSz * 0.48f, p);
+            drawBitmapCentered(c, emblemCard, baseCx, baseCy - 4f * dp + bob, embSz);
         }
 
-        // 左侧标题文案
-        float tx = sr.left + 22f * dp;
-        RectF badge = new RectF(tx, sr.top + 22f * dp, tx + 98f * dp, sr.top + 48f * dp);
+        // 左侧标题文案（与梦想甜品屋 1:1 对齐）
+        float tx = sr.left + 18f * dp;
+        RectF badge = new RectF(tx, sr.top + 14f * dp, tx + 96f * dp, sr.top + 36f * dp);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFC74636);
-        c.drawRoundRect(badge, 7f * dp, 7f * dp, p);
+        c.drawRoundRect(badge, 6f * dp, 6f * dp, p);
         p.setColor(UiUtil.PAPER_CARD);
         p.setTypeface(UiUtil.sansBold());
         p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(12f * dp);
+        p.setTextSize(11f * dp);
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText("横屏 · 四舰局", badge.centerX(), badge.centerY() - (fm.ascent + fm.descent) / 2f, p);
 
         p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(UiUtil.serifBold());
         p.setColor(0xFFFAF3E6);
-        p.setTextSize(32f * dp);
-        c.drawText("星海四舰", tx, sr.top + 96f * dp, p);
+        p.setTextSize(26f * dp);
+        c.drawText("星海四舰", tx, sr.top + 72f * dp, p);
 
         p.setTypeface(UiUtil.sansBold());
         p.setColor(0xFFD2DCE8);
-        p.setTextSize(13f * dp);
-        c.drawText("旗舰·叛军·独行客 十艘特性战舰", tx, sr.top + 122f * dp, p);
-        c.drawText("万局平衡调优 · 硬件加色辉光特效", tx, sr.top + 142f * dp, p);
+        p.setTextSize(11.5f * dp);
+        c.drawText("旗舰·叛军·独行客 十艘特性战舰", tx, sr.top + 94f * dp, p);
+        c.drawText("万局平衡调优 · 硬件加色辉光特效", tx, sr.top + 111f * dp, p);
 
-        RectF play = new RectF(tx, sr.bottom - 58f * dp, tx + 116f * dp, sr.bottom - 20f * dp);
-        UiUtil.drawButton(c, play, "启航对弈 ▸", UiUtil.OCHRE_LIGHT, UiUtil.INK, 2f * dp, 3f * dp, press * 0.4f, p, 14f * dp);
+        RectF play = new RectF(tx, sr.bottom - 44f * dp, tx + 106f * dp, sr.bottom - 13f * dp);
+        UiUtil.drawButton(c, play, "启航对弈 ▸", UiUtil.OCHRE_LIGHT, UiUtil.INK, 2f * dp, 3f * dp, press * 0.4f, p, 12.5f * dp);
         c.restore();
     }
 
@@ -547,6 +670,7 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private int hitTest(float x, float y) {
+        if (gardenRect.contains(x, y)) return 10;
         if (bakeryRect.contains(x, y)) return 9;
         if (ringRect.contains(x, y)) return 8;
         if (runnerRect.contains(x, y)) return 7;
@@ -601,7 +725,11 @@ public class LobbyView extends View implements Choreographer.FrameCallback {
     }
 
     private void handleClick(int id) {
-        if (id == 9) {
+        if (id == 10) {
+            audio.stamp();
+            haptics.heavy();
+            onLaunch.open("garden");
+        } else if (id == 9) {
             audio.stamp();
             haptics.heavy();
             onLaunch.open("bakery");

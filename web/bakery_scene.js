@@ -482,7 +482,7 @@
             cust.expression = "starry";
             cust.bubbleText = cust.quote;
             cust.bubbleTimer = 2.6;
-            this.spawnParticle(fl.toU, fl.toV, "star", "✨");
+            this.spawnParticle(fl.toU, fl.toV, "star", "+口碑");
           }
         }
       }
@@ -575,9 +575,9 @@
             if (r < 0.25 && this.engine.activeSynergies.length > 0) {
               const syn = this.engine.activeSynergies[Math.floor(Math.random() * this.engine.activeSynergies.length)];
               c.expression = "happy";
-              c.bubbleText = `「${syn.name}」光线真好！`;
+              c.bubbleText = `「${syn.name}」光线真好`;
               c.bubbleTimer = 2.6;
-              this.spawnParticle(c.u, c.v - 0.04, "heart", "♥");
+              this.spawnParticle(c.u, c.v - 0.04, "heart", "好感+");
             } else if (r < 0.55) {
               c.expression = "normal";
               if (c.idleAct === "phone") c.bubbleText = "刷会儿甜品打卡照~";
@@ -600,16 +600,16 @@
               if (plate) plate.stage = "half";
               c.expression = "happy";
               c.stateTimer = 1.5;
-              this.spawnParticle(c.u, c.v - 0.04, "heart", "♥");
+              this.spawnParticle(c.u, c.v - 0.04, "heart", "美味");
             } else if (c.eatBitesLeft === 1) {
               if (plate) plate.stage = "empty";
               c.expression = "starry";
               c.stateTimer = 1.6;
               if (c.idleAct === "camera") {
                 this.cameraFlash = 1.0;
-                c.bubbleText = "咔嚓！五星好评打卡！";
+                c.bubbleText = "咔嚓，光线正好";
               } else {
-                c.bubbleText = "太幸福啦！满满治愈感♥";
+                c.bubbleText = "甜度刚刚好，很满足";
               }
               c.bubbleTimer = 2.4;
               this.spawnParticle(c.u, c.v - 0.05, "coin", "+金币");
@@ -900,9 +900,9 @@
                 ctx.arc(jx, jy - 8 * unitScale, (6 + fullRatio * 8) * unitScale, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.font = `700 ${Math.round(10 * unitScale)}px "Microsoft YaHei", sans-serif`;
-                ctx.fillStyle = "#5B3418";
+                ctx.fillStyle = "#4A2E14";
                 ctx.textAlign = "center";
-                ctx.fillText(`💰${this.engine.tipJarCoins}`, jx, jy - 20 * unitScale);
+                ctx.fillText(`小费 ${this.engine.tipJarCoins}`, jx, jy - 20 * unitScale);
                 ctx.restore();
                 this.hitTargets.push({ id: "tip_jar", x: jx, y: jy, r: 28 * unitScale });
               }
